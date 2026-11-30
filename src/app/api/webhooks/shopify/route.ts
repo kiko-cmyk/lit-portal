@@ -5,6 +5,7 @@ import { compositionLabel, shortLabel } from "@/lib/mix";
 import {
   boxCountFromOrderLines,
   compositionFromOrderLines,
+  orderMinDeliveries,
   type OrderLine,
 } from "@/lib/order-lines";
 import { BOX_COUNT_BY_VARIANT, type FlavorKey, flavorKeyForVariant, FREQUENCY_BY_SELLING_PLAN } from "@/lib/seal-plans";
@@ -161,6 +162,8 @@ interface ShopifyOrderPayload {
   currency?: string;
   /** `web`, `shopify_draft_order`… y `subscription_contract*` en las renovaciones de Seal. */
   source_name?: string | null;
+  /** ISO con zona. Lo usa `min_deliveries` (permanencia desde el 1-dic-2026). */
+  created_at?: string | null;
   total_discounts?: string | null;
   /** Los códigos que se usaron en el checkout. Es lo que atribuye un referido. */
   discount_codes?: Array<{ code?: string | null; amount?: string; type?: string }> | null;
@@ -260,6 +263,10 @@ async function handleOrdersPaid(payload: ShopifyOrderPayload): Promise<void> {
         flavor_mix: composition.map((c) => ({ flavor: shortLabel(c.flavor), boxes: c.boxes })),
         // "15d" | "1mo" | … | "6mo", or null for a legacy/unmapped plan.
         frequency,
+        // Permanencia de 2 entregas (1-dic-2026): 2 en el PRIMER pedido de un plan que no es el
+        // Pack Ahorro; null en el resto (renovaciones, pack, compra única, antes del 1-dic). El email
+        // de bienvenida enseña el aviso del mínimo solo con este campo.
+        min_deliveries: orderMinDeliveries({ createdAt: payload.created_at, sourceName: payload.source_name, lines: resolved }),
         total: payload.total_price,
         currency: payload.currency,
       })
