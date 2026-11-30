@@ -28,6 +28,11 @@ export function skipErrorMessage(
       en: "Your plan change is still being applied. You can skip in a few minutes.",
       es: "Tu cambio de plan se está terminando de aplicar. Podrás saltar el envío en unos minutos.",
     });
+  if (code === "commitment_active")
+    return t({
+      en: "Your plan has a minimum of 2 deliveries. You can skip deliveries after your 2nd one.",
+      es: "Tu plan tiene un mínimo de 2 entregas. Podrás saltar entregas después de tu 2.ª entrega.",
+    });
   if (code === "skip_failed")
     return t({
       en: "Couldn't skip and nothing was changed. Try again in a moment.",

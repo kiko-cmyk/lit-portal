@@ -8,6 +8,7 @@ import { assertNoPendingLineRepair } from "@/lib/line-repair-runner";
 import { assertSubscriptionBelongsToCustomer } from "@/lib/sub-guard";
 import { verifyOwnershipFast } from "@/lib/sub-ownership";
 import { pickRequestedSub, requestedSubIdFrom } from "@/lib/sub-resolve";
+import { resolveCommitment } from "@/lib/commitment-server";
 import type { SkipResponse } from "@/lib/types";
 
 // POST /apps/portal/api/subscription/skip
@@ -79,6 +80,16 @@ export const POST = withCustomer<SkipResponse>(async (req, ctx) => {
   }
   if (!email) email = sub.email ?? null;
   if (!email) throw new ApiHttpError(404, "customer_not_found", "");
+
+  // Permanencia de 2 entregas (2026-11-30, lib/commitment.ts): la 2.ª entrega no se salta.
+  // Antes que la simulación, para que el dry-run diga lo mismo que la escritura.
+  if (await resolveCommitment(sub)) {
+    throw new ApiHttpError(
+      409,
+      "commitment_active",
+      "This plan has a minimum of 2 deliveries; deliveries can be skipped after the 2nd one.",
+    );
+  }
 
   let next = getNextBillingAttempt(sub);
   // EL COBRO QUE EL CLIENTE VIO, NO "EL PRIMERO" (14-oct-2026). Si la pantalla mandó su fecha:

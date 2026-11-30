@@ -1,4 +1,5 @@
 import { ApiHttpError, withCustomer } from "@/lib/api-helpers";
+import { withCommitment } from "@/lib/commitment-server";
 import { maskPendingLineRepair } from "@/lib/line-repair-runner";
 import { mapToSubscription, seal, type SealSubscription } from "@/lib/seal";
 import { shopifyAdmin } from "@/lib/shopify-admin";
@@ -55,5 +56,7 @@ export const GET = withCustomer<Subscription>(async (_req, ctx) => {
 
   // Con un cambio de líneas a medio aplicar, Cuenta enseña lo PEDIDO, no la suma de lo viejo
   // y lo nuevo, igual que el Hub (14-oct-2026). Ver `maskPendingLineRepair`.
-  return maskPendingLineRepair(ctx.customerId, pick, mapToSubscription(pick, ctx.customerId));
+  const shown = await maskPendingLineRepair(ctx.customerId, pick, mapToSubscription(pick, ctx.customerId));
+  // Permanencia de 2 entregas (2026-11-30): para el Saltar y la baja aplazada.
+  return withCommitment(shown, pick);
 });
