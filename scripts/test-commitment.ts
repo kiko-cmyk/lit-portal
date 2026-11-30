@@ -184,12 +184,12 @@ async function main() {
   const skip = read("src/app/api/subscription/skip/route.ts");
   check(
     "saltar: la ruta lo mira en el servidor y responde commitment_active",
-    /resolveCommitment\(sub\)/.test(skip) && /"commitment_active"/.test(skip),
+    /resolveCommitment\(sub, \{ strict: true \}\)/.test(skip) && /"commitment_active"/.test(skip),
     "la API tiene que bloquear aunque la pantalla no lo haga",
   );
   check(
     "saltar: se mira ANTES de la simulación",
-    skip.indexOf("resolveCommitment(sub)") < skip.indexOf("if (dryRun)"),
+    skip.indexOf("resolveCommitment(sub, { strict: true })") < skip.indexOf("if (dryRun)"),
     "el dry-run tiene que decir lo mismo que la escritura",
   );
   const cancel = read("src/app/api/subscription/cancel/route.ts");
@@ -252,6 +252,189 @@ async function main() {
   );
   const types = read("src/lib/types.ts");
   check("el tipo Subscription lleva commitment", /commitment\?: Commitment \| null/.test(types), "");
+
+  // ───────────────────────── Arreglos del 30-nov (tarde) ─────────────────────────
+
+  console.log("\n── el pedido de la compra, por sub ──\n");
+  const L = (variantId: string, opts: { pack?: boolean; plan?: string | null; sku?: string } = {}) => ({
+    variantId,
+    productId: opts.pack ? "16386839445853" : "16008517550429",
+    sku: opts.sku ?? (opts.pack ? "PACK4-1L1W1P1R" : "SL30"),
+    withPlan: opts.plan !== null,
+    sellingPlanId: opts.plan === null ? "" : opts.plan ?? "691259867485",
+  });
+  const order = (lines: ReturnType<typeof L>[], extra: { cancelledAt?: string; financialStatus?: string } = {}) => ({
+    lines,
+    cancelledAt: extra.cancelledAt ?? null,
+    financialStatus: extra.financialStatus ?? "PAID",
+  });
+  const box = { variantIds: ["111"], sellingPlanIds: ["691259867485"] };
+  check("1 caja pagada: permanencia", c.firstOrderVerdict(order([L("111")]), box) === "commitment", "");
+  check(
+    "pedido cancelado: sin permanencia",
+    c.firstOrderVerdict(order([L("111")], { cancelledAt: "2026-12-02T10:00:00Z" }), box) === "cancelled",
+    "",
+  );
+  check("reembolsado entero: sin permanencia", c.firstOrderVerdict(order([L("111")], { financialStatus: "REFUNDED" }), box) === "refunded", "");
+  check("anulado: sin permanencia", c.firstOrderVerdict(order([L("111")], { financialStatus: "VOIDED" }), box) === "refunded", "");
+  check(
+    "reembolso parcial (una caja dañada): sigue la permanencia, hubo entrega",
+    c.firstOrderVerdict(order([L("111")], { financialStatus: "PARTIALLY_REFUNDED" }), box) === "commitment",
+    "",
+  );
+  check("sin pedido de origen (sub a mano) o pedido borrado: sin permanencia", c.firstOrderVerdict(null, box) === "no_order", "");
+  check("pedido del Pack Ahorro: sin permanencia", c.firstOrderVerdict(order([L("999", { pack: true })]), { variantIds: ["999"], sellingPlanIds: [] }) === "pack", "");
+
+  // Un pedido con el pack (cada 6 meses) y 1 caja (cada 45 días) crea DOS subs.
+  const mixto = order([
+    L("999", { pack: true, plan: "691259933021" }),
+    L("111", { plan: "691259867485" }),
+    L("555", { plan: null, sku: "SL30" }), // la caja de regalo del 2x1, sin plan
+  ]);
+  check(
+    "pedido mixto, la sub del pack: sin permanencia",
+    c.firstOrderVerdict(mixto, { variantIds: ["999"], sellingPlanIds: ["691259933021"] }) === "pack",
+    "",
+  );
+  check(
+    "pedido mixto, la sub de la caja: con permanencia",
+    c.firstOrderVerdict(mixto, { variantIds: ["111"], sellingPlanIds: ["691259867485"] }) === "commitment",
+    "cada sub mira solo sus líneas",
+  );
+  check(
+    "pedido mixto, la caja se cambió de variante pero conserva su plan: con permanencia",
+    c.firstOrderVerdict(mixto, { variantIds: ["222"], sellingPlanIds: ["691259867485"] }) === "commitment",
+    "se cae al plan (cadencia) cuando la variante ya no coincide",
+  );
+  check(
+    "pedido mixto y sub irreconocible: sin permanencia (a favor del cliente)",
+    c.firstOrderVerdict(mixto, { variantIds: ["333"], sellingPlanIds: ["1"] }) === "ambiguous",
+    "",
+  );
+  check(
+    "1 caja que se pasó al pack después: sigue con permanencia",
+    c.firstOrderVerdict(order([L("111")]), { variantIds: ["999"], sellingPlanIds: ["691259933021"] }) === "commitment",
+    "el pedido solo tenía cajas sueltas: comprar 1 caja, pasarse al pack y darse de baja no la quita",
+  );
+  check(
+    "las claves de la sub salen de sus líneas recurrentes",
+    JSON.stringify(
+      c.subLineKeys({
+        items: [
+          { variant_id: "58490204094813", selling_plan_id: "691259867485", is_one_time_item: 0 },
+          { variant_id: "777", selling_plan_id: "", is_one_time_item: 1 },
+        ],
+      } as never),
+    ) === JSON.stringify({ variantIds: ["58490204094813"], sellingPlanIds: ["691259867485"] }),
+    "los extras (one-time) no cuentan",
+  );
+  check("numericId de un gid", c.numericId("gid://shopify/ProductVariant/123") === "123", "");
+
+  console.log("\n── transiciones de la baja aplazada ──\n");
+  const core = await import("../src/lib/scheduled-cancel-core");
+  const NOW = Date.parse("2027-01-14T10:30:00Z");
+  const run = (o: Partial<Parameters<typeof core.planScheduledRun>[0]>) =>
+    core.planScheduledRun({
+      row: { status: "scheduled", claimed_at: null },
+      source: "webhook",
+      secondCharged: false,
+      sealStatus: "ACTIVE",
+      now: NOW,
+      ...o,
+    });
+  check("sin fila: nada", run({ row: null }) === "none", "");
+  check("programada, 2.ª sin cobrar: esperar", run({}) === "wait", "");
+  check("programada, 2.ª sin cobrar, en pausa: esperar", run({ sealStatus: "PAUSED" }) === "wait", "");
+  check("programada y la sub terminó por impago: retirar", run({ sealStatus: "CANCELLED" }) === "withdraw_ended", "");
+  check("programada y la sub expiró: retirar", run({ sealStatus: "EXPIRED" }) === "withdraw_ended", "");
+  check("programada y 2.ª cobrada (webhook): reclamar", run({ secondCharged: true }) === "claim", "");
+  check("programada y 2.ª cobrada (cron): reclamar", run({ secondCharged: true, source: "cron" }) === "claim", "");
+  check(
+    "programada, 2.ª cobrada y Seal ya la canceló: se reclama y se termina el cierre",
+    run({ secondCharged: true, sealStatus: "CANCELLED" }) === "claim",
+    "si la 2.ª entró, la baja se cierra (Drops, email…) aunque Seal ya diga CANCELLED",
+  );
+  const committing = (mins: number | null) => ({
+    status: "committing" as const,
+    claimed_at: mins === null ? null : new Date(NOW - mins * 60_000).toISOString(),
+  });
+  check("cerrándose: el webhook nunca la toca", run({ row: committing(60), secondCharged: true }) === "wait", "");
+  check("cerrándose hace 5 min: el cron espera", run({ row: committing(5), source: "cron" }) === "wait", "un cierre en curso no se ejecuta dos veces");
+  check("cerrándose hace 14 min: el cron espera", run({ row: committing(14), source: "cron" }) === "wait", "");
+  check("atascada hace 20 min: el cron la retoma", run({ row: committing(20), source: "cron" }) === "reclaim", "");
+  check("atascada sin hora (de antes de guardarla): el cron la retoma", run({ row: committing(null), source: "cron" }) === "reclaim", "");
+  check(
+    "si Seal la termina: solo se retiran las programadas",
+    JSON.stringify(core.statusesToWithdrawOn("seal_ended")) === JSON.stringify(["scheduled"]),
+    "una committing puede ser nuestro propio cierre, que es lo que dispara ese webhook",
+  );
+  check(
+    "si el cliente la reactiva o reanuda: se retiran las dos",
+    JSON.stringify(core.statusesToWithdrawOn("reactivated")) === JSON.stringify(["scheduled", "committing"]),
+    "",
+  );
+
+  console.log("\n── la pasada del cron ──\n");
+  check("sin cursor: en orden", core.rotateAfter(["3", "1", "2"], null).join() === "1,2,3", "");
+  check("con cursor: empieza después y da la vuelta", core.rotateAfter(["1", "2", "3", "4"], "2").join() === "3,4,1,2", "");
+  check("cursor al final: vuelve a empezar", core.rotateAfter(["1", "2", "3"], "3").join() === "1,2,3", "");
+  check("sin repetidas", core.rotateAfter(["1", "1", "2"], null).join() === "1,2", "");
+
+  console.log("\n── etiquetas de fecha ──\n");
+  const labels = await import("../src/lib/ship-date-label");
+  check("ES", labels.formatShipDateEs("2027-01-14T10:00:00+00:00") === "14 de enero", "");
+  check("EN", labels.formatShipDateEn("2027-01-14T10:00:00+00:00") === "14 January", "");
+  check("EN vacía si no es fecha", labels.formatShipDateEn("") === "", "");
+
+  console.log("\n── guardas de código (arreglos) ──\n");
+  const cancel2 = read("src/app/api/subscription/cancel/route.ts");
+  check("baja: la permanencia se mira en modo estricto", /resolveCommitment\(sub, \{ strict: true \}\)/.test(cancel2), "si Shopify falla, 503 y no decidir a ciegas");
+  const server = read("src/lib/commitment-server.ts");
+  check(
+    "estricto: 503 commitment_unverified si Shopify falla",
+    /strict[\s\S]*?503[\s\S]*?"commitment_unverified"/.test(server),
+    "",
+  );
+  check("sin pedido de origen: sin permanencia", /if \(!orderId\) return "no_order"/.test(server), "");
+  check(
+    "en caché larga solo las líneas; el estado del pedido, corta y nunca en las que deciden",
+    /LINES_TTL_MS/.test(server) && /STATUS_TTL_MS/.test(server) && /fresh \? null : await kvGet/.test(server),
+    "",
+  );
+  check("se lee cancelledAt y displayFinancialStatus", /cancelledAt/.test(server) && /displayFinancialStatus/.test(server), "");
+  const sched2 = read("src/lib/scheduled-cancel.ts");
+  check("reclamar guarda claimed_at", /status: "committing", claimed_at: nowIso/.test(sched2), "");
+  check("retomar solo si sigue vieja al escribir", /claimed_at\.is\.null,claimed_at\.lt\./.test(sched2), "");
+  check("dos pasos 4 a la vez: 23505 devuelve la que ganó", /23505/.test(sched2) && /isUniqueViolation\(writeError\)/.test(sched2), "");
+  check(
+    "los dos eventos llevan la fecha legible ES/EN y el idioma",
+    /dateLabels\("secondDeliveryDate"/.test(sched2) && /dateLabels\("lastShipDate"/.test(sched2) && (sched2.match(/locale: await customerLocale/g) ?? []).length >= 2,
+    "",
+  );
+  const hook2 = read("src/app/api/webhooks/seal/route.ts");
+  const endCase = hook2.slice(hook2.indexOf('case "subscription.cancelled":'), hook2.indexOf('case "subscription.resumed":'));
+  check("webhook cancelled/expired: retira las programadas", /withdrawScheduledOnSealEndSafe\(sub\)/.test(endCase), "");
+  const react = read("src/app/api/subscription/reactivate/route.ts");
+  check(
+    "reactivar: retira ANTES de llamar a Seal",
+    react.indexOf('withdrawScheduledForSub(sub, "reactivated")') > 0 &&
+      react.indexOf('withdrawScheduledForSub(sub, "reactivated")') < react.indexOf("seal.reactivateSubscription(sub.id)"),
+    "",
+  );
+  const resume = read("src/app/api/subscription/resume/route.ts");
+  check(
+    "reanudar: retira ANTES de llamar a Seal",
+    resume.indexOf('withdrawScheduledForSub(sub, "reactivated")') > 0 &&
+      resume.indexOf('withdrawScheduledForSub(sub, "reactivated")') < resume.indexOf("seal.resumeSubscription(sub.id)"),
+    "",
+  );
+  const cron = read("src/app/api/cron/scheduled-cancellations/route.ts");
+  check(
+    "cron: presupuesto de 45 s, de 3 en 3, rotación y aviso si no termina",
+    /BUDGET_MS = 45_000/.test(cron) && /CONCURRENCY = 3/.test(cron) && /rotateAfter\(/.test(cron) && /scheduled_cancel_cron_unfinished/.test(cron),
+    "",
+  );
+  check("cancel-commit.ts no lo toca el arreglo del doble cierre", !/claimed_at/.test(read("src/lib/cancel-commit.ts")), "");
 
   console.log(failed ? `\n${failed} FALLO(S)\n` : "\nTodo bien\n");
   process.exit(failed ? 1 : 0);

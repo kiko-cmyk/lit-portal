@@ -17,7 +17,7 @@ import { klaviyo } from "@/lib/klaviyo";
 import { discoveryRenewalCreditOnSealEvent } from "@/lib/discovery-renewal-credit";
 import { consumeReferralRewardsForSub, reserveCodeForActiveSub } from "@/lib/referral-reward";
 import { consumeRetentionDiscountIfCharged } from "@/lib/retention-discount";
-import { runScheduledCancellationSafe } from "@/lib/scheduled-cancel";
+import { runScheduledCancellationSafe, withdrawScheduledOnSealEndSafe } from "@/lib/scheduled-cancel";
 import {
   getNextBillingAttempt,
   mapStatus,
@@ -186,6 +186,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       case "subscription.cancelled":
       case "subscription.expired":
         await syncSubscription(sub);
+        // Baja aplazada por la permanencia (2026-11-30): si Seal terminó la sub por su cuenta
+        // (impago, soporte) antes de la 2.ª entrega, la baja programada ya no tiene sentido y,
+        // si luego la reactivan, no puede cerrarla. Solo las `scheduled`: una `committing` puede
+        // ser nuestro propio cierre, que es justo lo que dispara este webhook. Nunca lanza.
+        await withdrawScheduledOnSealEndSafe(sub);
         // NO SE AVISA POR SLACK. Esta señal YA tiene dueño, y es el mismo motivo
         // que Kiko dio el 2026-07-31 tres casos más arriba: un canal de errores no
         // es una cola de trabajo.
