@@ -444,16 +444,11 @@ create table if not exists cancellations (
   cancel_count_at_event       int not null,
   -- Baja aplazada (2026-11-30): cuándo se pidió y cuándo dejó de estar programada.
   scheduled_at                timestamptz,
-  withdrawn_at                timestamptz,
-  -- Cuándo se reclamó para cerrarla (el cron solo retoma una committing de más de 15 min).
-  claimed_at                  timestamptz
+  withdrawn_at                timestamptz
 );
 
 create index if not exists idx_cancellations_customer on cancellations(customer_id, confirmed_at desc nulls last);
 create index if not exists idx_cancellations_scheduled on cancellations(seal_subscription_id)
-  where scheduled_at is not null and status in ('scheduled','committing');
--- Como mucho una baja aplazada viva por sub (2026-11-30, arreglos).
-create unique index if not exists uq_cancellations_scheduled_sub on cancellations(seal_subscription_id)
   where scheduled_at is not null and status in ('scheduled','committing');
 create index if not exists idx_cancellations_release on cancellations(drops_release_at) where drops_release_at is not null;
 

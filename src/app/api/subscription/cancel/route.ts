@@ -328,8 +328,7 @@ export const POST = withCustomer(async (req, ctx) => {
     // cobra la 2.ª (lib/scheduled-cancel.ts). Sin tocar Drops, sesiones ni caché: eso es de
     // cuando termina de verdad. Un re-drive (`committing`) nunca viene de aquí: se termina.
     if (!isRedrive) {
-      // `strict`: si Shopify no contesta, 503 reintentable en vez de decidir a ciegas.
-      const commitment = await resolveCommitment(sub, { strict: true });
+      const commitment = await resolveCommitment(sub);
       if (commitment) {
         return scheduleCancellation({
           customerId: ctx.customerId,

@@ -33,11 +33,6 @@ export function skipErrorMessage(
       en: "Your plan has a minimum of 2 deliveries. You can skip deliveries after your 2nd one.",
       es: "Tu plan tiene un mínimo de 2 entregas. Podrás saltar entregas después de tu 2.ª entrega.",
     });
-  if (code === "commitment_unverified")
-    return t({
-      en: "We couldn't check your plan right now and nothing was changed. Try again in a few minutes.",
-      es: "No hemos podido comprobar tu plan ahora mismo y no se ha cambiado nada. Inténtalo de nuevo en unos minutos.",
-    });
   if (code === "skip_failed")
     return t({
       en: "Couldn't skip and nothing was changed. Try again in a moment.",
