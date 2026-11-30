@@ -99,6 +99,17 @@ export type KlaviyoEvent =
   // email de ese flow lleva «Reactivar mis pedidos» al portal.
   | "subscription_cancelled_unpaid"
   | "subscription_cancelled_support"
+  // Permanencia de 2 entregas (2026-11-30, lib/scheduled-cancel.ts). La baja pedida antes de
+  // que se cobre la 2.ª entrega no cancela al momento:
+  //  - subscription_cancel_scheduled: al pedirla. `secondDeliveryDate` = el cobro de la 2.ª.
+  //    NO es `subscription_cancelled` porque sus flows dicen «Hemos parado tus envíos» y la 2.ª
+  //    aún tiene que salir. SIN FLOW todavía: el email de «hemos recibido tu baja» se crea en
+  //    Klaviyo (solo por la UI).
+  //  - subscription_cancel_withdrawn: el cliente pulsó «Mantener mi plan».
+  // Cuando la 2.ª se cobra y la baja se cierra sale el `subscription_cancelled` de siempre, con
+  // `afterCommitment: true` y `lastShipDate` = la 2.ª entrega.
+  | "subscription_cancel_scheduled"
+  | "subscription_cancel_withdrawn"
   // Cambios que el cliente guarda en su suscripción (2026-10-19, lib/sub-change-events).
   // Cada uno dispara un email de confirmación de CRM (SUB-03, SUB-04 y SUB-05): un
   // evento por cambio guardado, solo cuando Seal lo confirma, y nunca en dry run ni si

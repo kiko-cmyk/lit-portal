@@ -1,4 +1,5 @@
 import { ApiHttpError, withCustomer } from "@/lib/api-helpers";
+import { withCommitment } from "@/lib/commitment-server";
 import { isWithinCutoff } from "@/lib/cutoff";
 import { reanchorConverged, reanchorEqualityTooFresh, reanchorNeedsPullBack } from "@/lib/frequency-core";
 import { maskPendingLineRepair } from "@/lib/line-repair-runner";
@@ -345,6 +346,8 @@ export const GET = withCustomer<HubDashboard>(async (req, ctx) => {
   // Seal acaba de regenerar (o "—"). La caché de arriba sigue guardando lo vivo de Seal.
   let shown = await maskPendingLineRepair(ctx.customerId, sub, subscription);
   if (promisedNextDate) shown = { ...shown, nextShipDate: `${promisedNextDate}T13:00:00Z` };
+  // Permanencia de 2 entregas (2026-11-30): para el Saltar y la baja aplazada.
+  shown = await withCommitment(shown, sub);
 
   return {
     subscription: shown,

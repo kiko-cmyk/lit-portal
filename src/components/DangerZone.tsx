@@ -47,10 +47,16 @@ export function DangerZone({ onCancel, onSkip, onChangeFrequency, alternativesDi
           />
           {hasAlternatives && (
             <p className="mt-3 mb-0 max-w-[520px] text-[14px] leading-[1.5] text-[#5E6168] md:text-[14.5px] md:leading-[1.55]">
-              {t({
-                en: "If you just need a break, you can skip a delivery or get your boxes less often. Free, whenever you like.",
-                es: "Si solo necesitas un respiro, puedes saltar un envío o recibir tus cajas menos a menudo. Sin coste y cuando quieras.",
-              })}
+              {onSkip
+                ? t({
+                    en: "If you just need a break, you can skip a delivery or get your boxes less often. Free, whenever you like.",
+                    es: "Si solo necesitas un respiro, puedes saltar un envío o recibir tus cajas menos a menudo. Sin coste y cuando quieras.",
+                  })
+                : // Sin «Saltar» (permanencia de 2 entregas, 2026-11-30): solo la frecuencia.
+                  t({
+                    en: "If you just need a break, you can get your boxes less often. Free, whenever you like.",
+                    es: "Si solo necesitas un respiro, puedes recibir tus cajas menos a menudo. Sin coste y cuando quieras.",
+                  })}
             </p>
           )}
         </div>
