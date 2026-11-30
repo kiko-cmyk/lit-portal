@@ -11,7 +11,6 @@ import { BrandBand, CardTitle, Figure, Lp2Card } from "@/components/Lp2";
 import { Lp2Loader } from "@/components/Lp2Loader";
 import { ProfileSurveyBanner } from "@/components/ProfileSurveyBanner";
 import { ReferralCard } from "@/components/ReferralCard";
-import { ScheduledEndNotice } from "@/components/ScheduledEndNotice";
 import { SubscribeBanner } from "@/components/SubscribeBanner";
 import { QAIcons } from "@/components/QuickActionButton";
 import { useSubscriptionSwitch } from "@/components/SubscriptionGate";
@@ -19,7 +18,6 @@ import { SwitchAccountRow } from "@/components/SwitchAccount";
 import { TierPill } from "@/components/TierPill";
 import { api, ApiClientError } from "@/lib/api-client";
 import { activeChargeNowWait } from "@/lib/charge-now-recent";
-import { keepCommitment } from "@/lib/commitment";
 import { flavorVisual, unknownFlavorName } from "@/lib/flavor-visuals";
 import { formatEuro } from "@/lib/format-price";
 import { frequencyBetweenLabel, frequencyParts } from "@/lib/frequency-label";
@@ -492,7 +490,6 @@ export default function AccountPage() {
                 onChargeNow={() => setChargeNowOpen(true)}
                 onSkip={() => setSkipOpen(true)}
                 onFlavor={() => setFlavorOpen(true)}
-                onPlanKept={refreshSubscription}
               />
             </div>
           )}
@@ -710,13 +707,11 @@ export default function AccountPage() {
             de cierre. */}
         {/* `mt-8 md:mt-6` + el hueco de la columna = 48 px, lo mismo que hay
             entre los referidos y la banda (Juan 2026-10-13). */}
-        {/* Permanencia de 2 entregas (2026-11-30): con la baja ya pedida, el bloque no sale (la
-            tarjeta del plan dice cuándo termina y deja mantenerlo); mientras dura, sin «Saltar». */}
-        {subActive && !subPaused && !subscription?.commitment?.cancelRequestedAt && (
+        {subActive && !subPaused && (
           <div className="mt-8 md:mt-6">
             <DangerZone
               onCancel={() => setCancelOpen(true)}
-              onSkip={subscription?.commitment ? undefined : () => setSkipOpen(true)}
+              onSkip={() => setSkipOpen(true)}
               onChangeFrequency={() => setPlanOpen(true)}
               alternativesDisabled={!!subscription?.withinCutoff || !!subscription?.pendingChange}
             />
@@ -747,7 +742,7 @@ export default function AccountPage() {
             // exists. Same fix as in the Hub. Juan 2026-05-21.
             clearJustSkipped();
             setJustSkipped(false);
-            setSubscription((prev) => keepCommitment(prev, updated));
+            setSubscription(updated);
           }}
         />
       )}
@@ -761,7 +756,7 @@ export default function AccountPage() {
             // fallback response can carry the pre-swap item id). Retry once so a
             // single transient failure can't leave a stale mainItemId that would
             // 403 the next action until reload.
-            setSubscription((prev) => keepCommitment(prev, updated));
+            setSubscription(updated);
             const reconcile = (attempt = 0) => {
               api<Subscription>("/api/subscription")
                 .then(setSubscription)
@@ -799,7 +794,7 @@ export default function AccountPage() {
             // so the local skip flag would lie — clear it and take the new sub.
             clearJustSkipped();
             setJustSkipped(false);
-            setSubscription((prev) => keepCommitment(prev, updated));
+            setSubscription(updated);
           }}
           onSkipped={(newDate) => {
             // Persist the "just-skipped" flag (scoped to the selected sub) so
@@ -840,7 +835,7 @@ export default function AccountPage() {
           subscription={subscription}
           onClose={() => setAddressOpen(false)}
           onUpdated={(updated) => {
-            if (updated) setSubscription((prev) => keepCommitment(prev, updated));
+            if (updated) setSubscription(updated);
             // The overlay closes itself right after this, so the confirmation
             // has to live on the page behind it.
             const shipDate = (updated ?? subscription).nextShipDate;
@@ -958,7 +953,6 @@ function PlanCard({
   onChargeNow,
   onSkip,
   onFlavor,
-  onPlanKept,
 }: {
   subscription: Subscription;
   paused: boolean;
@@ -966,8 +960,6 @@ function PlanCard({
   onChargeNow: () => void;
   onSkip: () => void;
   onFlavor: () => void;
-  /** «Mantener mi plan» ha deshecho una baja programada: releer la suscripción. */
-  onPlanKept: () => void;
 }) {
   const t = useLang();
   const lang = useLangValue();
@@ -1133,10 +1125,6 @@ function PlanCard({
         </div>
       )}
 
-      {subscription.commitment?.cancelRequestedAt && (
-        <ScheduledEndNotice subscription={subscription} onKept={onPlanKept} />
-      )}
-
       {!paused && (
         <div className="mt-auto pt-5 md:pt-6">
           <button
@@ -1160,8 +1148,7 @@ function PlanCard({
                 // Cobro reciente (10-nov-2026): en gris pero pulsable; la ventana dice desde cuándo.
                 muted: chargeNowWaiting,
               },
-              // Permanencia de 2 entregas: en gris pero pulsable; la ventana explica hasta cuándo.
-              { icon: QAIcons.Skip, label: t({ en: "Skip", es: "Saltar" }), onClick: onSkip, muted: !!subscription.commitment },
+              { icon: QAIcons.Skip, label: t({ en: "Skip", es: "Saltar" }), onClick: onSkip, muted: false },
               { icon: QAIcons.Flavor, label: t({ en: "Flavor", es: "Sabor" }), onClick: onFlavor, muted: false },
             ].map((a) => (
               <button

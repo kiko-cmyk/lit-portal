@@ -97,8 +97,6 @@ export function SkipOverlay({
   // Fire the funnel "started" event once on open, and load pricing for the
   // box-count preview. Both fire-and-forget.
   useEffect(() => {
-    // En permanencia no se puede saltar: ni embudo ni precios (abajo se explica y ya).
-    if (subscription.commitment) return;
     api("/api/subscription/skip/track", {
       method: "POST",
       body: JSON.stringify({
@@ -361,46 +359,6 @@ export function SkipOverlay({
       setBusy(false);
     }
   };
-
-  // Permanencia de 2 entregas (2026-11-30, lib/commitment.ts): la 2.ª entrega no se salta.
-  // Se explica en vez de abrir el asistente, desde cualquier entrada (Hub, Cuenta, email
-  // ?action=skip). La ruta también lo rechaza (commitment_active).
-  if (subscription.commitment) {
-    const second = subscription.commitment.secondDeliveryDate
-      ? new Date(subscription.commitment.secondDeliveryDate)
-      : null;
-    return (
-      <Lp2Sheet onClose={onClose} size="lg">
-        <div className="lp2-eyebrow">
-          <T en="Skip next order" es="Saltar próximo pedido" />
-        </div>
-        <SheetTitle
-          className="mt-2"
-          text={t({ en: "This delivery can't be skipped", es: "Esta entrega no se puede saltar" })}
-        />
-        <p className="lp2-text mt-3">
-          <T
-            en="Your plan has a minimum of 2 deliveries. You can skip deliveries after your 2nd one."
-            es="Tu plan tiene un mínimo de 2 entregas. Podrás saltar entregas después de tu 2.ª entrega."
-          />
-        </p>
-        {second && !Number.isNaN(second.getTime()) && (
-          <p className="lp2-text mt-3">
-            <T en="Your 2nd delivery ships on" es="Tu 2.ª entrega sale el" /> <strong>{fmt(second)}</strong>.
-          </p>
-        )}
-        <p className="mt-3 text-[12px] leading-[1.5] text-[#8C8E87]">
-          <T
-            en="If you need it later, you can change your delivery frequency in your plan."
-            es="Si la necesitas más adelante, puedes cambiar la frecuencia de envío en tu plan."
-          />
-        </p>
-        <button type="button" onClick={onClose} className="lp2-cta lp2-cta--still mt-7">
-          <T en="Back to LIT" es="Volver a LIT" />
-        </button>
-      </Lp2Sheet>
-    );
-  }
 
   return (
     <Lp2Sheet

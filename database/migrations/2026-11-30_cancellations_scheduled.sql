@@ -1,3 +1,8 @@
+-- ══ 30-nov-2026, tarde: la permanencia de 2 entregas se canceló antes de empezar y su código se
+-- deshizo (revert de #178, #179 y #180). Esta migración YA ESTABA APLICADA en Supabase prod y se
+-- queda: es aditiva y el código no usa estas columnas ni los estados scheduled/withdrawn (0 filas).
+-- El fichero sigue aquí solo para que el repo refleje el esquema real de la base de datos. ══
+--
 -- 2026-11-30 — Baja aplazada por la permanencia de 2 entregas (lib/commitment.ts).
 --
 -- ══ Se ejecuta ANTES de desplegar el código ══

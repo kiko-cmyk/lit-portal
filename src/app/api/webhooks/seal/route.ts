@@ -17,7 +17,6 @@ import { klaviyo } from "@/lib/klaviyo";
 import { discoveryRenewalCreditOnSealEvent } from "@/lib/discovery-renewal-credit";
 import { consumeReferralRewardsForSub, reserveCodeForActiveSub } from "@/lib/referral-reward";
 import { consumeRetentionDiscountIfCharged } from "@/lib/retention-discount";
-import { runScheduledCancellationSafe, withdrawScheduledOnSealEndSafe } from "@/lib/scheduled-cancel";
 import {
   getNextBillingAttempt,
   mapStatus,
@@ -178,19 +177,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         // cobro de quien volvió tras un impago y sale el aviso con la fecha buena
         // (lib/reactivation.ts). Sin apunte pendiente es una lectura y nada más.
         after(() => runAsBackgroundJob(() => applyFollowupSafe(sub)));
-        // Baja aplazada por la permanencia de 2 entregas (2026-11-30): si este update trae el
-        // cobro de la 2.ª entrega (también un Adelantar, que no manda billing_attempt/*), se
-        // cierra. Solo mira subs creadas desde el 1-dic; nunca lanza; el cron diario es la red.
-        after(() => runAsBackgroundJob(() => runScheduledCancellationSafe(sub)));
         break;
       case "subscription.cancelled":
       case "subscription.expired":
         await syncSubscription(sub);
-        // Baja aplazada por la permanencia (2026-11-30): si Seal terminó la sub por su cuenta
-        // (impago, soporte) antes de la 2.ª entrega, la baja programada ya no tiene sentido y,
-        // si luego la reactivan, no puede cerrarla. Solo las `scheduled`: una `committing` puede
-        // ser nuestro propio cierre, que es justo lo que dispara este webhook. Nunca lanza.
-        await withdrawScheduledOnSealEndSafe(sub);
         // NO SE AVISA POR SLACK. Esta señal YA tiene dueño, y es el mismo motivo
         // que Kiko dio el 2026-07-31 tres casos más arriba: un canal de errores no
         // es una cola de trabajo.
@@ -301,9 +291,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         if (hasRecentManualSuccess(sub)) {
           after(() => runAsBackgroundJob(() => handleLateManualSuccessSafe(sub)));
         }
-        // Se acaba de cobrar la 2.ª entrega de una sub con la baja pedida durante la
-        // permanencia (2026-11-30): ahora sí se cancela (lib/scheduled-cancel.ts).
-        after(() => runAsBackgroundJob(() => runScheduledCancellationSafe(sub)));
         break;
       }
       case "billing_attempt.failed": {

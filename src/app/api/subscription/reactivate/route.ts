@@ -11,7 +11,6 @@ import {
   recordFollowup,
   type FollowupKind,
 } from "@/lib/reactivation";
-import { withdrawScheduledForSub } from "@/lib/scheduled-cancel";
 import { seal, SealApiError, type SealSubscription } from "@/lib/seal";
 import { shopifyAdmin } from "@/lib/shopify-admin";
 import { assertSubscriptionBelongsToCustomer } from "@/lib/sub-guard";
@@ -171,10 +170,6 @@ async function reactivateWithFollowup(
   extra: Record<string, unknown>,
   pullTo: string | null,
 ): Promise<void> {
-  // Permanencia de 2 entregas (2026-11-30): una baja aplazada vieja de esta sub (programada, o
-  // un cierre a medias) no puede cerrar la sub que vuelve, ni retomarla el cron. Se retira ANTES
-  // de reactivar; si no se puede, no se reactiva (el cliente reintenta).
-  await withdrawScheduledForSub(sub, "reactivated");
   const createdAt = new Date().toISOString();
   const recorded = await recordFollowup({
     sealSubscriptionId: String(sub.id),

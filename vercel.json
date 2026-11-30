@@ -64,10 +64,6 @@
     {
       "path": "/api/cron/pickup-reminder",
       "schedule": "0 9 * * *"
-    },
-    {
-      "path": "/api/cron/scheduled-cancellations",
-      "schedule": "20 7 * * *"
     }
   ]
 }

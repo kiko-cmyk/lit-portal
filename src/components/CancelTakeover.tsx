@@ -21,7 +21,6 @@ import {
   flavorKeyForVariant,
 } from "@/lib/seal-plans";
 import type {
-  CancelScheduledResponse,
   CancelStep1Response,
   CancelStep4Response,
   CancellationReason,
@@ -51,16 +50,7 @@ import type {
  * "No me gusta" gets a "try the other flavor" offer in `solucion` (a flavor
  * swap keeps plan/price/date). "Otro" has no plan fix → skips to `descuento`.
  */
-type Step =
-  | "logro"
-  | "motivo"
-  | "solucion"
-  | "descuento"
-  | "done-stayed"
-  | "confirmar"
-  | "done"
-  // Baja pedida durante la permanencia de 2 entregas (2026-11-30): la sub sigue activa hasta la 2.ª.
-  | "done-scheduled";
+type Step = "logro" | "motivo" | "solucion" | "descuento" | "done-stayed" | "confirmar" | "done";
 type StayMsg = { en: string; es: string };
 
 const REASONS: { value: CancellationReason; en: string; es: string }[] = [
@@ -126,9 +116,6 @@ export function CancelTakeover({
   const [pricing, setPricing] = useState<PricingResponse | null>(null);
   const [stayedMsg, setStayedMsg] = useState<StayMsg | null>(null);
   const [done, setDone] = useState<CancelStep4Response | null>(null);
-  const [scheduled, setScheduled] = useState<CancelScheduledResponse | null>(null);
-  // Permanencia de 2 entregas (lib/commitment.ts): no se ofrece saltar y la baja espera a la 2.ª.
-  const commitment = subscription?.commitment ?? null;
   const [exitBusy, setExitBusy] = useState(false);
   const lang = useLangValue();
 
@@ -169,11 +156,8 @@ export function CancelTakeover({
     const noFlavorAlt =
       reason === "dont_like" &&
       (!hasFlavorAlternative(subscription) || !!subscription?.withinCutoff);
-    // En permanencia la 2.ª entrega no se salta (la ruta lo rechaza): «Me tomo un descanso» va
-    // directo al 15% en vez de ofrecer un salto que fallaría.
-    const noSkip = sol === "skip" && !!commitment;
     setStep(
-      sol && !noSmallerPlan && !noLongerCadence && !noFlavorAlt && !noSkip ? "solucion" : "descuento",
+      sol && !noSmallerPlan && !noLongerCadence && !noFlavorAlt ? "solucion" : "descuento",
     );
   };
 
@@ -269,9 +253,8 @@ export function CancelTakeover({
         {step === "confirmar" && (
           <Confirmar
             subscription={subscription}
-            commitmentSecondDate={commitment ? commitment.secondDeliveryDate ?? "" : null}
             onConfirm={async () => {
-              const res = await api<CancelStep4Response | CancelScheduledResponse>("/api/subscription/cancel", {
+              const res = await api<CancelStep4Response>("/api/subscription/cancel", {
                 method: "POST",
                 body: JSON.stringify({
                   step: 4,
@@ -281,20 +264,11 @@ export function CancelTakeover({
                   sealSubscriptionId: subscription?.sealSubscriptionId,
                 }),
               });
-              // Lo decide el servidor: en permanencia la baja queda programada y la sesión sigue.
-              if ("scheduled" in res && res.scheduled) {
-                setScheduled(res);
-                setStep("done-scheduled");
-                return;
-              }
-              setDone(res as CancelStep4Response);
+              setDone(res);
               setStep("done");
             }}
             onBack={() => setStep("descuento")}
           />
-        )}
-        {step === "done-scheduled" && scheduled && (
-          <DoneScheduled secondDeliveryDate={scheduled.secondDeliveryDate} onClose={onClose} />
         )}
         {step === "done" && done && (
           <DoneState
@@ -1106,16 +1080,10 @@ function Descuento({
 
 function Confirmar({
   subscription,
-  commitmentSecondDate,
   onConfirm,
   onBack,
 }: {
   subscription: Subscription | null;
-  /**
-   * Permanencia de 2 entregas: la fecha de la 2.ª ("" si no hay cobro programado). Null = sin
-   * permanencia, la baja es la de siempre.
-   */
-  commitmentSecondDate: string | null;
   onConfirm: () => Promise<void>;
   onBack: () => void;
 }) {
@@ -1123,16 +1091,6 @@ function Confirmar({
   const lang = useLangValue();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  if (commitmentSecondDate !== null) {
-    return (
-      <ConfirmarPermanencia
-        secondDeliveryDate={commitmentSecondDate || null}
-        onConfirm={onConfirm}
-        onBack={onBack}
-      />
-    );
-  }
 
   const willShipNext = !!subscription?.withinCutoff && !!subscription?.nextShipDate;
   const dateLocale = lang === "es" ? "es-ES" : "en-US";
@@ -1220,152 +1178,6 @@ function Confirmar({
           {busy ? <T en="Cancelling…" es="Cancelando…" /> : <T en="Cancel subscription" es="Cancelar suscripción" />}
         </button>
       </div>
-    </>
-  );
-}
-
-/** Fecha larga de la 2.ª entrega («jueves, 14 de enero»), o null. */
-function useSecondDateLabel(secondDeliveryDate: string | null): string | null {
-  const lang = useLangValue();
-  if (!secondDeliveryDate) return null;
-  const d = new Date(secondDeliveryDate);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString(lang === "es" ? "es-ES" : "en-US", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
-}
-
-/**
- * Confirmar la baja durante la permanencia de 2 entregas (2026-11-30, lib/commitment.ts). Se
- * dice claro: el plan tiene un mínimo de 2 entregas, la 2.ª sale en su fecha y después el plan
- * termina solo, sin más cobros. Mismo botón de contorno que la baja normal.
- */
-function ConfirmarPermanencia({
-  secondDeliveryDate,
-  onConfirm,
-  onBack,
-}: {
-  secondDeliveryDate: string | null;
-  onConfirm: () => Promise<void>;
-  onBack: () => void;
-}) {
-  const t = useLang();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const secondLabel = useSecondDateLabel(secondDeliveryDate);
-
-  return (
-    <>
-      <SheetTitle
-        size="lg"
-        className=""
-        thin={t({ en: "Confirm", es: "Confirmar" })}
-        bold={t({ en: "cancellation", es: "cancelación" })}
-      />
-      <p className="lp2-text mt-6 max-w-md">
-        <T
-          en="Your plan has a minimum of 2 deliveries. We'll send your 2nd delivery and then your plan ends on its own. No more charges after that."
-          es="Tu plan tiene un mínimo de 2 entregas. Te enviamos tu 2.ª entrega y después tu plan termina solo. No habrá más cobros."
-        />
-      </p>
-      <div className="lp2-card mt-8 divide-y divide-[#F2F1EA]/10 py-1.5">
-        {secondLabel && <Detail label={t({ en: "Last delivery", es: "Última entrega" })} value={secondLabel} />}
-        <Detail
-          label={t({ en: "Status", es: "Estado" })}
-          value={t({ en: "Ends after your 2nd delivery", es: "Termina tras tu 2.ª entrega" })}
-        />
-        <Detail
-          label={t({ en: "Charges after that", es: "Cobros después" })}
-          value={t({ en: "None", es: "Ninguno" })}
-        />
-      </div>
-      <p className="mt-6 max-w-md text-[13px] leading-[1.5] text-[#F2F1EA]/60">
-        <T
-          en="You can change your mind until then and keep your plan from your account. If there's a problem with your order, write to us at litsalt.com/pages/ayuda."
-          es="Hasta entonces puedes cambiar de idea y mantener tu plan desde tu cuenta. Si hay algún problema con tu pedido, escríbenos a litsalt.com/pages/ayuda."
-        />
-      </p>
-      {error && <div className="lp2-notice lp2-notice--error mt-4">{error}</div>}
-      <div className="mt-10 flex items-center gap-5">
-        <BackLink onClick={onBack} />
-        <button
-          type="button"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await onConfirm();
-            } catch (e) {
-              const err = e as { code?: string; status?: number };
-              console.error("[cancel-confirm] scheduled failed", e);
-              setError(
-                err.code === "gateway_timeout" || err.status === 504
-                  ? t({
-                      en: "The service is taking longer than usual. Wait a moment and try again.",
-                      es: "El servicio está tardando más de lo normal. Espera un momento e inténtalo de nuevo.",
-                    })
-                  : t({
-                      en: "Couldn't save your cancellation. Try again or contact us.",
-                      es: "No se pudo guardar tu baja. Inténtalo de nuevo o escríbenos.",
-                    }),
-              );
-            } finally {
-              setBusy(false);
-            }
-          }}
-          className="lp2-ghost flex-1 sm:ml-auto sm:w-auto sm:flex-none sm:px-8"
-        >
-          {busy ? (
-            <T en="Saving…" es="Guardando…" />
-          ) : (
-            <T en="End after 2nd delivery" es="Terminar tras la 2.ª entrega" />
-          )}
-        </button>
-      </div>
-    </>
-  );
-}
-
-/**
- * Baja programada (permanencia de 2 entregas). La sub sigue activa: NO se cierra sesión ni se
- * sale a la tienda; se vuelve a la cuenta, que enseña «Tu plan termina tras tu 2.ª entrega» con
- * «Mantener mi plan».
- */
-function DoneScheduled({ secondDeliveryDate, onClose }: { secondDeliveryDate: string | null; onClose: () => void }) {
-  const t = useLang();
-  const secondLabel = useSecondDateLabel(secondDeliveryDate);
-  return (
-    <>
-      <SheetDoneMark dark />
-      <SheetTitle
-        size="lg"
-        className="mt-6"
-        thin={t({ en: "Done,", es: "Listo," })}
-        bold={t({ en: "we've got it", es: "lo tenemos" })}
-      />
-      <p className="lp2-text mt-6">
-        {secondLabel ? (
-          <>
-            <T en="Your 2nd delivery ships on" es="Tu 2.ª entrega sale el" /> <strong>{secondLabel}</strong>.{" "}
-          </>
-        ) : null}
-        <T
-          en="After that your plan ends and there are no more charges."
-          es="Después tu plan termina y no habrá más cobros."
-        />
-      </p>
-      <p className="mt-4 text-[13px] leading-[1.5] text-[#F2F1EA]/60">
-        <T
-          en="If you change your mind, you can keep your plan from your account until then."
-          es="Si cambias de idea, hasta entonces puedes mantener tu plan desde tu cuenta."
-        />
-      </p>
-      <button type="button" onClick={onClose} className="lp2-cta lp2-cta--still mt-10">
-        <T en="Back to my account" es="Volver a mi cuenta" />
-      </button>
     </>
   );
 }
