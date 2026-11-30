@@ -45,3 +45,31 @@ export function formatShipDateEs(iso: string | null | undefined): string {
   if (!month || !day) return "";
   return `${day} de ${month}`;
 }
+
+const MONTHS_EN = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/**
+ * `2026-07-30T09:00:00+00:00` → `"30 July"`. Misma receta que `formatShipDateEs` (los diez
+ * primeros caracteres, nunca un `Date`), para los emails en inglés (permanencia, 2026-11-30).
+ */
+export function formatShipDateEn(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  if (!m) return "";
+  const month = MONTHS_EN[Number(m[2]) - 1];
+  const day = Number(m[3]);
+  if (!month || !day) return "";
+  return `${day} ${month}`;
+}

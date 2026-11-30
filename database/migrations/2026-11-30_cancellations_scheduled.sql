@@ -12,9 +12,11 @@
 --   withdrawn  → no se ejecutará: el cliente pulsó «Mantener mi plan», o la suscripción
 --                terminó por otro camino (impago, soporte) antes de la 2.ª entrega.
 --
--- Sin la ampliación del CHECK, el INSERT/UPDATE a `scheduled` falla y la ruta de baja
--- responde 503 `scheduled_cancel_unavailable` (y avisa por Slack) a quien está en
--- permanencia. Es lo que pasó el 2026-05-21 con `committing`.
+-- Sin esta migración, la lectura de la baja aplazada (`scheduled_at`) falla con 42703 ANTES de
+-- escribir nada: pedir la baja en permanencia da un 500 `internal_error` (con el aviso genérico
+-- de Slack de cualquier 500), y las pantallas no enseñan la permanencia (la ruta de saltar sí la
+-- sigue aplicando). Corregido el 30-nov: este comentario decía que salía un 503
+-- `scheduled_cancel_unavailable` con un aviso propio, y no era así. Aplicada el 30-nov.
 --
 -- Aditiva e idempotente: el CHECK nuevo es un superconjunto del anterior y las dos columnas
 -- son nullable, así que las filas que ya hay siguen valiendo.

@@ -3,6 +3,7 @@ import { ApiHttpError, withCustomer } from "@/lib/api-helpers";
 import { runAsBackgroundJob } from "@/lib/http-timeout";
 import { expireFollowup, notifyFollowup, recordFollowup } from "@/lib/reactivation";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { withdrawScheduledForSub } from "@/lib/scheduled-cancel";
 import { seal, SealApiError, type SealSubscription } from "@/lib/seal";
 import { shopifyAdmin } from "@/lib/shopify-admin";
 import { assertSubscriptionBelongsToCustomer } from "@/lib/sub-guard";
@@ -98,6 +99,10 @@ export const POST = withCustomer<ResumeResponse>(async (req, ctx) => {
   // calendario nuevo (lib/reactivation.ts). Se apunta ANTES de llamar a Seal: si
   // reanuda pero contesta tarde, el aviso sale igual. Si no se puede apuntar, sale
   // ya, con la misma clave para que Klaviyo no mande dos.
+  // Permanencia de 2 entregas (2026-11-30): una baja aplazada vieja de esta sub no puede cerrar
+  // la sub que se reanuda, ni retomarla el cron. Se retira ANTES; si no se puede, no se reanuda.
+  await withdrawScheduledForSub(sub, "reactivated");
+
   const pausedOn = sub.paused_on || null;
   const followupAt = new Date().toISOString();
   const recorded = await recordFollowup({

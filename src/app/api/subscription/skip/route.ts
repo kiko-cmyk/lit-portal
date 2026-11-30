@@ -83,7 +83,8 @@ export const POST = withCustomer<SkipResponse>(async (req, ctx) => {
 
   // Permanencia de 2 entregas (2026-11-30, lib/commitment.ts): la 2.ª entrega no se salta.
   // Antes que la simulación, para que el dry-run diga lo mismo que la escritura.
-  if (await resolveCommitment(sub)) {
+  // `strict`: si Shopify no contesta, 503 reintentable en vez de decidir a ciegas.
+  if (await resolveCommitment(sub, { strict: true })) {
     throw new ApiHttpError(
       409,
       "commitment_active",
