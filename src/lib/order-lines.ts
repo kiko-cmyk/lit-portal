@@ -11,6 +11,7 @@ import {
   type FlavorKey,
   flavorKeyForVariant,
 } from "@/lib/seal-plans";
+import { COMMITMENT_DELIVERIES, COMMITMENT_FROM_MS } from "@/lib/commitment";
 
 /** A line item in the shape this module and the confirmation event speak. */
 export type OrderLine = {
@@ -87,4 +88,28 @@ export function boxCountFromOrderLines(lines: OrderLine[]): number {
     );
   }
   return main?.quantity ?? 1;
+}
+
+/**
+ * Permanencia de 2 entregas (desde el 1-dic-2026, lib/commitment.ts) para el email de confirmación:
+ * el PRIMER pedido de un plan que no es el Pack Ahorro devuelve el mínimo de entregas (2) y el
+ * evento `confirmation_sent` lo lleva como `min_deliveries`; cualquier otro pedido, null.
+ *  - Antes del corte, null (los planes anteriores no tienen permanencia).
+ *  - Renovaciones y Adelantar de Seal (`source_name` subscription_contract*), null: no son el primero.
+ *  - Basta UNA línea con plan que no sea PACK4 (un pedido con pack y cajas con plan crea dos subs y la
+ *    de cajas tiene permanencia, igual que en commitment-server).
+ *  - Sin `created_at` en el cuerpo del webhook se usa la hora de ahora (llega al momento del pago).
+ */
+export function orderMinDeliveries(input: {
+  createdAt?: string | null;
+  sourceName?: string | null;
+  lines: OrderLine[];
+  now?: number;
+}): number | null {
+  const parsed = Date.parse(input.createdAt ?? "");
+  const placedAt = Number.isFinite(parsed) ? parsed : input.now ?? Date.now();
+  if (placedAt < COMMITMENT_FROM_MS) return null;
+  if (String(input.sourceName ?? "").startsWith("subscription_contract")) return null;
+  const planLines = input.lines.filter((li) => li.selling_plan_allocation?.selling_plan?.id);
+  return planLines.some((li) => !PACK4_BY_VARIANT[String(li.variant_id ?? "")]) ? COMMITMENT_DELIVERIES : null;
 }
