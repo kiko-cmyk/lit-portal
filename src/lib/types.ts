@@ -9,7 +9,6 @@ import type {
   SubscriptionShape,
 } from "./mix";
 import type { ChargeNowWait } from "./charge-now-recent";
-import type { Commitment } from "./commitment";
 import type { FlavorKey } from "./seal-plans";
 
 export type { FlavorComposition, SubscriptionLine, SubscriptionShape };
@@ -162,14 +161,6 @@ export interface Subscription {
    * a medias por algo que tiene que mirar una persona (y lo de arriba es lo que hay en Seal).
    */
   pendingChange?: { since: string; stalled: boolean } | null;
-  /**
-   * Permanencia de 2 entregas (desde el 1-dic-2026, lib/commitment.ts). Presente mientras no se
-   * ha cobrado la 2.ª entrega de un plan de cajas sueltas: no se puede saltar y la baja espera a
-   * la 2.ª. Opcional: solo la rellenan las rutas que pintan la cuenta (GET /api/subscription,
-   * /api/subscriptions y /api/hub/dashboard, con `withCommitment`). Las rutas que deciden
-   * (skip, baja) la vuelven a calcular siempre en el servidor.
-   */
-  commitment?: Commitment | null;
 }
 
 export interface SubscriptionAddress {
@@ -231,24 +222,6 @@ export interface CancelStep4Response {
    * back-compat; absent → treat as false (single-sub exit behaviour).
    */
   retainsActiveSub?: boolean;
-}
-
-/**
- * Baja pedida durante la permanencia de 2 entregas (2026-11-30): no se cancela todavía. Se
- * cobra y envía la 2.ª entrega y después el plan termina solo. La sesión sigue abierta.
- */
-export interface CancelScheduledResponse {
-  cancelled: false;
-  scheduled: true;
-  /** Fecha (ISO de Seal) del cobro de la 2.ª entrega. Null si no hay ninguno programado. */
-  secondDeliveryDate: string | null;
-  /** Cuándo se pidió la baja. */
-  requestedAt: string;
-}
-
-/** «Mantener mi plan»: la baja aplazada ya no se ejecutará. */
-export interface CancelKeepResponse {
-  kept: true;
 }
 
 // ============ Drops ============

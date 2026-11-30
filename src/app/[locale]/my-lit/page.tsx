@@ -17,8 +17,6 @@ import {
   QuickActionButton,
 } from "@/components/QuickActionButton";
 import { ReactivateCard } from "@/components/ReactivateCard";
-import { ScheduledEndNotice } from "@/components/ScheduledEndNotice";
-import { keepCommitment } from "@/lib/commitment";
 import { ReferralCard } from "@/components/ReferralCard";
 import { SectionDivider } from "@/components/SectionDivider";
 import { TierPill } from "@/components/TierPill";
@@ -342,7 +340,7 @@ export default function HubPage() {
       return {
         ...prev,
         subscription: {
-          ...keepCommitment(prev.subscription, updated),
+          ...updated,
           nextShipDate: updated.nextShipDate ?? prev.subscription.nextShipDate,
           cutoffEndsAt: updated.cutoffEndsAt ?? prev.subscription.cutoffEndsAt,
           withinCutoff:
@@ -494,20 +492,6 @@ export default function HubPage() {
       <main className="flex flex-1 flex-col gap-4 pt-[calc(88px+var(--safe-top))] pb-[calc(48px+var(--safe-bottom))] md:mx-auto md:w-full md:max-w-[1440px] md:gap-6 md:px-8 md:pt-[100px] md:pb-12">
         {showSyncingBanner && <SyncingBanner />}
         {sub.pendingChange && <ChangeApplyingBanner sub={sub} />}
-        {/* Baja pedida durante la permanencia de 2 entregas (2026-11-30): el plan sigue activo
-            hasta la 2.ª entrega; se dice cuándo termina y se deja mantenerlo. */}
-        {!isPaused && !isPostCancel && sub.commitment?.cancelRequestedAt && (
-          <div className="mx-6 md:mx-0">
-            <ScheduledEndNotice
-              subscription={sub}
-              onKept={() => {
-                api<HubDashboard>("/api/hub/dashboard")
-                  .then(setData)
-                  .catch(() => undefined);
-              }}
-            />
-          </div>
-        )}
         {isPaused ? (
           <ReactivateCard
             variant="paused"
@@ -605,24 +589,17 @@ export default function HubPage() {
                   <QuickActionButton
                     icon={QAIcons.Skip}
                     label={t({ en: "Skip next", es: "Saltar próximo" })}
-                    sub={
-                      // Permanencia de 2 entregas (2026-11-30): en gris pero pulsable; la
-                      // ventana explica que la 2.ª entrega no se salta.
-                      sub.commitment
-                        ? t({ en: "After your 2nd delivery", es: "Después de tu 2.ª entrega" })
-                        : t({
-                            en: "Free, only the next delivery",
-                            es: "Sin coste, solo el próximo envío",
-                          })
-                    }
+                    sub={t({
+                      en: "Free, only the next delivery",
+                      es: "Sin coste, solo el próximo envío",
+                    })}
                     state={
-                      nextLabel && followingLabel && !sub.commitment ? (
+                      nextLabel && followingLabel ? (
                         <DateChange from={nextLabel} to={followingLabel} />
                       ) : undefined
                     }
                     onClick={() => setShowSkip(true)}
                     disabled={sub.withinCutoff || !!sub.pendingChange}
-                    muted={!!sub.commitment}
                   />
                   <QuickActionButton
                     icon={QAIcons.Flavor}

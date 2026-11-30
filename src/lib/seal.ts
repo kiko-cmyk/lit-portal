@@ -1494,10 +1494,6 @@ export function normalizeFrequency(deliveryInterval: string): Frequency {
 }
 
 export function mapStatus(s: SealSubscription): SubscriptionStatus {
-  // EXPIRED = Seal llegó al máximo de pagos de la sub (`billing_max_cycles`). Ninguna sub de
-  // LIT lo usa (0 de 4.043 el 30-nov-2026), pero si alguien lo pone desde el admin de Seal,
-  // la sub terminada se tiene que ver terminada y no «activa» como hasta ahora.
-  if (s.status === "EXPIRED") return "expired";
   if (s.status === "CANCELLED") {
     // If a cancellation is scheduled but not yet effective (last shipment pending), portal-side this is "post_cancel"
     if (s.cancellation_scheduled_for) return "post_cancel";

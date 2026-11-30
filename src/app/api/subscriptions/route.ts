@@ -1,5 +1,4 @@
 import { ApiHttpError, withCustomer } from "@/lib/api-helpers";
-import { withCommitment } from "@/lib/commitment-server";
 import { isB2BCustomer } from "@/lib/flags";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { findExternalCancel, portalCancelEligible } from "@/lib/reactivation";
@@ -108,10 +107,7 @@ export const GET = withCustomer<{
   }
 
   return {
-    // Permanencia de 2 entregas (2026-11-30): para el Saltar y la baja aplazada.
-    subscriptions: await Promise.all(
-      manageable.map((s) => withCommitment(mapToSubscription(s, ctx.customerId), s)),
-    ),
+    subscriptions: manageable.map((s) => mapToSubscription(s, ctx.customerId)),
     isB2B: isB2BCustomer(identity.tags),
     canReactivate,
   };

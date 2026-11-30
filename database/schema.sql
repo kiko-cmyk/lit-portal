@@ -429,8 +429,7 @@ create table if not exists cancellations (
   -- Multi-sub (2026-07-06): which sub this cancellation targets. Null on
   -- legacy rows / payloads without an id (pre-multi-sub behaviour).
   seal_subscription_id        text,
-  -- scheduled/withdrawn: baja aplazada por la permanencia de 2 entregas (2026-11-30).
-  status                      text not null default 'pending' check (status in ('pending','committing','confirmed','scheduled','withdrawn')),
+  status                      text not null default 'pending' check (status in ('pending','committing','confirmed')),
   primary_reason              text check (primary_reason in (
                                   'too_expensive','too_much_product','not_using_enough','taking_a_break','dont_like','other'
                                 )),
@@ -441,15 +440,10 @@ create table if not exists cancellations (
   effective_last_ship_date    date,
   drops_held_at_cancel        int,
   drops_release_at            timestamptz, -- null if 2nd cancel (immediate reset, no hold)
-  cancel_count_at_event       int not null,
-  -- Baja aplazada (2026-11-30): cuándo se pidió y cuándo dejó de estar programada.
-  scheduled_at                timestamptz,
-  withdrawn_at                timestamptz
+  cancel_count_at_event       int not null
 );
 
 create index if not exists idx_cancellations_customer on cancellations(customer_id, confirmed_at desc nulls last);
-create index if not exists idx_cancellations_scheduled on cancellations(seal_subscription_id)
-  where scheduled_at is not null and status in ('scheduled','committing');
 create index if not exists idx_cancellations_release on cancellations(drops_release_at) where drops_release_at is not null;
 
 create table if not exists email_logs (
