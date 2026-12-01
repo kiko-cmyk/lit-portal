@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { ApiHttpError, withCustomer } from "@/lib/api-helpers";
+import { bottleStillAvailable } from "@/lib/bottle-upsell";
 import { provinceFromEsPostalCode } from "@/lib/es-provinces";
 import { isB2BCustomer, profileSurveyEnabledFor } from "@/lib/flags";
 import { klaviyo } from "@/lib/klaviyo";
@@ -73,6 +74,9 @@ export const GET = withCustomer<CustomerProfile>(async (_req, ctx) => {
     // to edit the wrong record.
     business: isB2B ? buildBusinessDetails(c) : null,
     profileSurvey,
+    // Aviso de la botella al subir de 1 a 2 cajas (1-dic-2026): solo la parte del cliente,
+    // las etiquetas; la de la suscripción la pone el Hub (lib/bottle-upsell.ts).
+    bottleAvailable: !isB2B && bottleStillAvailable(c.tags),
   };
 });
 

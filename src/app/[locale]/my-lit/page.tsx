@@ -31,6 +31,7 @@ const ChargeNowOverlay = dynamic(() => import("@/components/ChargeNowOverlay").t
 const CancelTakeover = dynamic(() => import("@/components/CancelTakeover").then((m) => m.CancelTakeover));
 const ProfileSurveyOverlay = dynamic(() => import("@/components/ProfileSurveyOverlay").then((m) => m.ProfileSurveyOverlay));
 import { api, ApiClientError } from "@/lib/api-client";
+import { showsBottleUpsell } from "@/lib/bottle-upsell";
 import { T, useLang, useLangValue, usePageTitle } from "@/lib/i18n";
 import { clearJustSkipped, readJustSkipped, writeJustSkipped } from "@/lib/just-skipped";
 import { portalHref, COLLECTION_ENABLED } from "@/lib/portal-link";
@@ -465,6 +466,9 @@ export default function HubPage() {
   const boxesLabel = `${sub.boxCount} ${
     sub.boxCount === 1 ? t({ en: "box", es: "caja" }) : t({ en: "boxes", es: "cajas" })
   }`;
+  // Botella de regalo al pasar a 2 cajas o más (1-dic-2026): suscripción nueva de 1 caja y
+  // cliente sin botella dada ni prometida. Ver lib/bottle-upsell.ts.
+  const bottleUpsell = showsBottleUpsell(sub, customer?.bottleAvailable);
 
   // Days left of the 90-day drops hold (post-cancel only; null when there is
   // no hold). Display-only, re-derived on every render/refetch — sub-render
@@ -569,10 +573,17 @@ export default function HubPage() {
                   <QuickActionButton
                     icon={QAIcons.ChangePlan}
                     label={t({ en: "Change plan", es: "Cambiar plan" })}
-                    sub={t({
-                      en: "Boxes or how often it arrives",
-                      es: "Cajas o cada cuánto te llega",
-                    })}
+                    sub={
+                      bottleUpsell
+                        ? t({
+                            en: "With 2 or more boxes, your next delivery comes with a gift bottle",
+                            es: "Con 2 cajas o más, tu próximo envío lleva botella de regalo",
+                          })
+                        : t({
+                            en: "Boxes or how often it arrives",
+                            es: "Cajas o cada cuánto te llega",
+                          })
+                    }
                     state={
                       <>
                         <span className="md:hidden">
@@ -687,6 +698,7 @@ export default function HubPage() {
       {showPlan && !isPaused && (
         <PlanOverlay
           subscription={sub}
+          bottleUpsell={bottleUpsell}
           initialFrequency={planInitialFrequency}
           onClose={() => setShowPlan(false)}
           onUpdated={handlePlanUpdated}

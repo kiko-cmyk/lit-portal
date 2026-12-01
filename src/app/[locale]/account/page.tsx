@@ -17,6 +17,7 @@ import { useSubscriptionSwitch } from "@/components/SubscriptionGate";
 import { SwitchAccountRow } from "@/components/SwitchAccount";
 import { TierPill } from "@/components/TierPill";
 import { api, ApiClientError } from "@/lib/api-client";
+import { showsBottleUpsell } from "@/lib/bottle-upsell";
 import { activeChargeNowWait } from "@/lib/charge-now-recent";
 import { flavorVisual, unknownFlavorName } from "@/lib/flavor-visuals";
 import { formatEuro } from "@/lib/format-price";
@@ -735,6 +736,7 @@ export default function AccountPage() {
       {planOpen && subscription && (
         <PlanOverlay
           subscription={subscription}
+          bottleUpsell={showsBottleUpsell(subscription, customer?.bottleAvailable)}
           onClose={() => setPlanOpen(false)}
           onUpdated={(updated) => {
             // Plan change wipes Seal's billing_attempts → the localStorage

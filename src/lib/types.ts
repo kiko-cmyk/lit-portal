@@ -351,6 +351,12 @@ export interface CustomerProfile {
    */
   profileSurvey?: { enabled: boolean; answered: boolean };
   /**
+   * Sin botella dada ni prometida según las etiquetas de la máquina de las renovaciones
+   * (lib/bottle-upsell.ts). Junto con la suscripción decide el aviso «Con 2 cajas o más, tu
+   * próximo envío lleva botella de regalo». Opcional: si falta, no se enseña.
+   */
+  bottleAvailable?: boolean;
+  /**
    * Wholesale account data, read from the customer's own Shopify record. This is
    * NOT the Seal subscription address (`Subscription.shippingAddress`): a
    * partner has no subscription, and these are the addresses that prefill their
