@@ -77,6 +77,7 @@ import {
   getComposition,
   getLines,
   getNextBillingAttempt,
+  getTotalBoxes,
   mapStatus,
   normalizeFrequency,
   seal,
@@ -137,6 +138,8 @@ type Candidate = {
   shipDate: string; // YYYY-MM-DD (dedup key + merge tag)
   nextShipDate: string; // full ISO with tz
   nextShipDateLabel: string; // "30 de julio"
+  /** Las cajas que lee el cliente en el email: las REALES (getTotalBoxes, 1-dic-2026), no
+   *  el recorte de getBoxCount, que solo sirve al chequeo de precio. */
   boxCount: number;
   frequency: string;
   /** Mix summary when split; the plain flavor label otherwise. */
@@ -876,6 +879,8 @@ async function runBucket(
     if (Number.isNaN(t) || t < lower || t >= upper) continue;
     const email = s.email?.trim();
     if (!email) continue;
+    // Recortado a MAX_BOXES: es lo que espera assertMixPrice, que lo compara con las cajas
+    // reales para no tarificar lo que la escalera no sabe. El email lleva las reales (abajo).
     const boxCount = getBoxCount(s);
     const composition = getComposition(s);
 
@@ -898,7 +903,8 @@ async function runBucket(
       shipDate: next.date.slice(0, 10),
       nextShipDate: next.date,
       nextShipDateLabel: formatShipDateEs(next.date),
-      boxCount,
+      // Las cajas REALES (1-dic-2026): a una sub de 12 cajas el email le decía 8.
+      boxCount: getTotalBoxes(s),
       frequency: normalizeFrequency(s.delivery_interval),
       // The mix summary, so the email names both flavors. A single flavor yields
       // the same string extractFlavor always returned.

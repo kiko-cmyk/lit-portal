@@ -5,7 +5,7 @@ import { api } from "@/lib/api-client";
 import { Lp2Sheet, SheetDoneMark, SheetTitle } from "@/components/Lp2Sheet";
 import { formatEuro } from "@/lib/format-price";
 import { T, useLang, useLangValue } from "@/lib/i18n";
-import { compositionLabel, MAX_BOXES, resplitOnBoxChange } from "@/lib/mix";
+import { compositionLabel, exceedsMaxBoxes, MAX_BOXES, resplitOnBoxChange } from "@/lib/mix";
 import { BOX_OPTIONS, FREQUENCIES } from "@/lib/plan-options";
 import { DEFAULT_FLAVOR, flavorKeyForVariant, PACK4_BOXES } from "@/lib/seal-plans";
 import type { Frequency, PricingResponse, Subscription } from "@/lib/types";
@@ -64,6 +64,14 @@ export function PlanOverlay({
   const [uncertain, setUncertain] = useState(false);
   const t = useLang();
   const lang = useLangValue();
+  // Más de MAX_BOXES cajas (9, 12 o 24, compradas así en el checkout). La ruta de plan solo
+  // les acepta la frecuencia: el selector de 1 a 8 salía en 8 y cualquier otro número acababa
+  // en un 409 con un texto sobre el precio que no venía a cuento (1-dic-2026). Se enseña su
+  // plan real y la frecuencia se cambia como siempre: `boxCount` sigue siendo el recortado,
+  // que es lo que el servidor lee como «sin cambio de cajas».
+  const overMax = exceedsMaxBoxes(subscription);
+  /** Las cajas de los textos: las reales cuando no se pueden cambiar desde aquí. */
+  const shownBoxes = overMax ? subscription.totalBoxes : boxCount;
 
   useEffect(() => {
     // Price the customer's current flavor (identical across flavors today, but
@@ -107,8 +115,10 @@ export function PlanOverlay({
   // nota 5-6 solo aplican cuando lo mostrado ES el precio de catálogo (un legacy
   // a 90,57 con 4 cajas no tiene el pack y no debe ver "1 caja gratis").
   const displayPrice = !boxesChanged && realCurrent !== null ? realCurrent : newPrice;
+  // Con más de 8 cajas `newPrice` es el catálogo de 8, que no es el suyo: sin chapas ni
+  // textos de packs (el precio que se enseña es solo lo que paga hoy).
   const atCatalog =
-    displayPrice !== null && newPrice !== null && Math.abs(displayPrice - newPrice) < 0.005;
+    !overMax && displayPrice !== null && newPrice !== null && Math.abs(displayPrice - newPrice) < 0.005;
   // Un contrato POR DEBAJO del catálogo (la escalera vieja: 67,93 por 3 cajas) que
   // cambia de nº de cajas pasa a pagar catálogo, y eso es una SUBIDA aunque el destino
   // traiga caja gratis. Sin esto, `atCatalog` es true en cuanto boxesChanged (porque
@@ -309,8 +319,8 @@ export function PlanOverlay({
         const freq = FREQUENCIES.find((f) => f.value === frequency);
         setError(
           t({
-            en: `Your new plan, ${boxCount} ${boxCount === 1 ? "box" : "boxes"} ${freq?.en.toLowerCase() ?? ""}, is still being applied. You'll see it on your subscription within a few minutes and you won't be overcharged. No need to save it again.`,
-            es: `Tu plan nuevo, ${boxCount} ${boxCount === 1 ? "caja" : "cajas"} ${freq?.es.toLowerCase() ?? ""}, se está terminando de aplicar. En unos minutos lo verás en tu suscripción y no se te cobrará de más. No hace falta que lo vuelvas a guardar.`,
+            en: `Your new plan, ${shownBoxes} ${shownBoxes === 1 ? "box" : "boxes"} ${freq?.en.toLowerCase() ?? ""}, is still being applied. You'll see it on your subscription within a few minutes and you won't be overcharged. No need to save it again.`,
+            es: `Tu plan nuevo, ${shownBoxes} ${shownBoxes === 1 ? "caja" : "cajas"} ${freq?.es.toLowerCase() ?? ""}, se está terminando de aplicar. En unos minutos lo verás en tu suscripción y no se te cobrará de más. No hace falta que lo vuelvas a guardar.`,
           }),
         );
       } else if (err.code === "change_in_progress") {
@@ -360,8 +370,8 @@ export function PlanOverlay({
             <SheetTitle thin={t({ en: "Plan", es: "Plan" })} bold={t({ en: "updated", es: "actualizado" })} />
             <p className="lp2-text mt-3">
               <T
-                en={`Your new plan: ${boxCount} ${boxCount === 1 ? "box" : "boxes"}, every ${FREQUENCIES.find((f) => f.value === frequency)?.en.replace("Every ", "").toLowerCase()}.`}
-                es={`Tu plan nuevo: ${boxCount} ${boxCount === 1 ? "caja" : "cajas"}, ${FREQUENCIES.find((f) => f.value === frequency)?.es.toLowerCase()}.`}
+                en={`Your new plan: ${shownBoxes} ${shownBoxes === 1 ? "box" : "boxes"}, every ${FREQUENCIES.find((f) => f.value === frequency)?.en.replace("Every ", "").toLowerCase()}.`}
+                es={`Tu plan nuevo: ${shownBoxes} ${shownBoxes === 1 ? "caja" : "cajas"}, ${FREQUENCIES.find((f) => f.value === frequency)?.es.toLowerCase()}.`}
               />
             </p>
             <button
@@ -379,7 +389,16 @@ export function PlanOverlay({
             </p>
             <SheetTitle thin={t({ en: "Your", es: "Tu" })} bold={t({ en: "plan", es: "plan" })} />
 
-            {/* Box count picker */}
+            {/* Box count picker. Con más de 8 cajas no hay selector que valga: su plan real y
+                cómo cambiar las cajas (1-dic-2026). */}
+            {overMax ? (
+              <div className="lp2-notice mt-6 px-5 py-4">
+                <T
+                  en={`Your plan has ${subscription.totalBoxes} boxes per delivery. You can change how often it arrives here. To change the number of boxes, write to us and we'll do it for you.`}
+                  es={`Tu plan tiene ${subscription.totalBoxes} cajas por envío. Desde aquí puedes cambiar la frecuencia. Para cambiar el número de cajas, escríbenos y lo hacemos nosotros.`}
+                />
+              </div>
+            ) : (
             <div className="mt-6">
               <span className="lp2-label">
                 <T en="Boxes per shipment" es="Cajas por envío" />
@@ -401,6 +420,7 @@ export function PlanOverlay({
                 ))}
               </div>
             </div>
+            )}
 
             {/* Botella de regalo al pasar de 1 a 2 cajas o más (Juan, 1-dic-2026). Solo para una
                 suscripción nueva de 1 caja sin botella dada ni prometida (lib/bottle-upsell.ts).
@@ -505,8 +525,9 @@ export function PlanOverlay({
               </select>
             </div>
 
-            {/* Price preview */}
-            {pricing && newPrice !== null && (
+            {/* Price preview. Con más de 8 cajas, solo si sabemos lo que paga hoy: sin eso el
+                número sería el catálogo de 8. */}
+            {pricing && newPrice !== null && (!overMax || realCurrent !== null) && (
               <div className="lp2-card mt-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="lp2-label mb-0">

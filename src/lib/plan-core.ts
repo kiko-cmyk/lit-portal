@@ -19,6 +19,7 @@ import {
 import { findAllAppliedDiscountCodeIds, getChargeTotalCents, getLines, getNextBillingAttempt, mapToSubscription, normalizeFrequency, seal, type SealSubscription } from "@/lib/seal";
 import { ensureDiscoveryCreditAttached, pendingDiscoveryCreditForSub } from "@/lib/discovery-renewal-credit";
 import {
+  boxCountsFromTotal,
   centsToPrice,
   chargeTotalCents,
   compositionFromLines,
@@ -2906,7 +2907,12 @@ function synthesizePostMutationSub(
     sealSubscriptionId: String(sealSubscriptionId),
     mainItemId: dom?.itemId ?? 0,
     currentVariantId: dom?.variantId ?? "",
-    boxCount: plan.boxCount,
+    // `plan.boxCount` es el total REAL. En un cambio de solo frecuencia de una sub de 9, 12
+    // o 24 cajas (el espejo) llegaba aquí sin recortar, al revés que la respuesta verificada
+    // (mapToSubscription), y la pantalla lo habría devuelto como `boxCount` en la siguiente
+    // petición, que solo acepta 1..8. Recortado y real, como mapToSubscription (1-dic-2026);
+    // con 1..8 cajas es el mismo `boxCount` de siempre.
+    ...boxCountsFromTotal(plan.boxCount),
     ...mix,
     // Same rule as mapToSubscription, so a synthetic response never disagrees with a
     // real read about whether the builder is available.
@@ -2951,7 +2957,8 @@ function synthesizeNoOpSub(
     sealSubscriptionId: String(sealSubscriptionId),
     mainItemId: dom?.itemId ?? 0,
     currentVariantId: dom?.variantId ?? "",
-    boxCount: plan.boxCount,
+    // Recortado y real, como synthesizePostMutationSub y mapToSubscription (1-dic-2026).
+    ...boxCountsFromTotal(plan.boxCount),
     ...mix,
     canEditMix: plan.boxCount >= 2 && mixEnabledForCustomer(customerId),
     offerableFlavors: offerableFlavorKeys(),

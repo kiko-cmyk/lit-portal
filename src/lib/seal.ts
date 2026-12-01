@@ -1458,6 +1458,7 @@ import {
   offerableFlavorKeys,
 } from "./seal-plans";
 import {
+  boxCountsFromTotal,
   boxesForVariantQuantity,
   chargeTotalCents as sumLineCharges,
   compositionFromLines,
@@ -1594,6 +1595,9 @@ export function getChargeTotalCents(s: SealSubscription): number {
  * ships. A raw sum above MAX_BOXES is reported instead of vanishing: either an old
  * multi-unit contract (9, 12 and 24 boxes exist) or a failed swap that left duplicate
  * lines, which is how 4 ACTIVE subs ended up charging double without anyone noticing.
+ *
+ * Lo que se le ENSEÑA al cliente (portal y emails) no sale de aquí sino de getTotalBoxes
+ * (1-dic-2026): este recorte es para la base de datos, la escalera y lo que vuelve al servidor.
  */
 export function getBoxCount(s: SealSubscription): number {
   const lines = getLines(s);
@@ -1607,6 +1611,15 @@ export function getBoxCount(s: SealSubscription): number {
     );
   }
   return Math.min(MAX_BOXES, Math.max(1, raw));
+}
+
+/**
+ * Las cajas por envío REALES (1-dic-2026): la misma suma que getBoxCount, sin su recorte a
+ * MAX_BOXES. Es lo que se le enseña al cliente, en el portal (`Subscription.totalBoxes`) y en
+ * los emails. Con 1..8 cajas da lo mismo que getBoxCount; por encima, las suyas (9, 12, 24).
+ */
+export function getTotalBoxes(s: SealSubscription): number {
+  return boxCountsFromTotal(getLines(s).reduce((sum, l) => sum + l.boxes, 0)).totalBoxes;
 }
 
 /**
@@ -1775,14 +1788,15 @@ export function projectPendingTarget(current: Subscription, targets: TargetLine[
     ...(t.composition ? { composition: t.composition } : {}),
   }));
   const composition = compositionFromLines(lines);
-  const rawBoxes = lines.reduce((sum, l) => sum + l.boxes, 0);
-  const boxCount = Math.min(MAX_BOXES, Math.max(1, rawBoxes));
+  // El recortado y el real, como mapToSubscription (1-dic-2026).
+  const { boxCount, totalBoxes } = boxCountsFromTotal(lines.reduce((sum, l) => sum + l.boxes, 0));
   const main = [...lines].sort((a, b) => b.boxes - a.boxes)[0] ?? null;
   return {
     ...current,
     mainItemId: main?.itemId ?? current.mainItemId,
     currentVariantId: main?.variantId ?? current.currentVariantId,
     boxCount,
+    totalBoxes,
     lines,
     composition,
     shape: shapeFor(composition),
@@ -1816,6 +1830,8 @@ export function mapToSubscription(s: SealSubscription, customerId: string): Subs
     mainItemId: main?.itemId ?? 0,
     currentVariantId: main?.variantId ?? "",
     boxCount,
+    // Las reales, sin el recorte (1-dic-2026): lo que se ENSEÑA. Ver Subscription.totalBoxes.
+    totalBoxes: getTotalBoxes(s),
     lines,
     composition,
     shape: shapeFor(composition),

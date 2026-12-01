@@ -463,8 +463,9 @@ export default function HubPage() {
   const followingLabel = data.upcomingShipments[0]?.date
     ? shortDate(new Date(data.upcomingShipments[0].date))
     : null;
-  const boxesLabel = `${sub.boxCount} ${
-    sub.boxCount === 1 ? t({ en: "box", es: "caja" }) : t({ en: "boxes", es: "cajas" })
+  // Las cajas REALES (1-dic-2026): a una sub de 12 el recorte le decía 8.
+  const boxesLabel = `${sub.totalBoxes} ${
+    sub.totalBoxes === 1 ? t({ en: "box", es: "caja" }) : t({ en: "boxes", es: "cajas" })
   }`;
   // Botella de regalo al pasar a 2 cajas o más (1-dic-2026): suscripción nueva de 1 caja y
   // cliente sin botella dada ni prometida. Ver lib/bottle-upsell.ts.
@@ -522,7 +523,7 @@ export default function HubPage() {
               variant={variant}
               cutoffEndsAt={cutoffEndsAt}
               onUndoSkip={justSkipped ? handleUndoSkip : undefined}
-              boxCount={sub.boxCount}
+              totalBoxes={sub.totalBoxes}
               frequency={sub.frequency}
               chargeTotalCents={sub.chargeTotalCents}
             />
@@ -618,7 +619,7 @@ export default function HubPage() {
                     sub={
                       // Pluralised by box count (Juan 2026-07-28). Deliberately does NOT name
                       // the flavours: that copy goes stale the day a third flavour ships.
-                      sub.boxCount > 1
+                      sub.totalBoxes > 1
                         ? t({ en: "Choose the flavor of your boxes", es: "Elige el sabor de tus cajas" })
                         : t({ en: "Choose the flavor of your box", es: "Elige el sabor de tu caja" })
                     }
@@ -836,7 +837,7 @@ export default function HubPage() {
 function ChangeApplyingBanner({ sub }: { sub: Subscription }) {
   const lang = useLangValue();
   const stalled = sub.pendingChange?.stalled === true;
-  const boxes = sub.boxCount;
+  const boxes = sub.totalBoxes;
   const freqEs = frequencyLabel(sub.frequency, "es").toLowerCase();
   const freqEn = frequencyLabel(sub.frequency, "en").toLowerCase();
   const price = formatEuro(sub.chargeTotalCents, lang);

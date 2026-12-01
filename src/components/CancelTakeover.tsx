@@ -9,7 +9,7 @@ import { SheetArrow, SheetClose, SheetDoneMark, SheetTitle } from "@/components/
 import { FlavorThumb } from "@/components/MixBuilder";
 import { formatEuro } from "@/lib/format-price";
 import { frequencyLabel } from "@/lib/frequency-label";
-import { compositionLabel } from "@/lib/mix";
+import { compositionLabel, exceedsMaxBoxes } from "@/lib/mix";
 import { BOX_OPTIONS, longerFrequencies } from "@/lib/plan-options";
 import { portalHref } from "@/lib/portal-link";
 import {
@@ -85,6 +85,9 @@ function solutionFor(reason: CancellationReason | null): "plan" | "skip" | "flav
 function hasFlavorAlternative(sub: Subscription | null): boolean {
   if (!sub?.currentVariantId) return false;
   if (BOX_COUNT_BY_VARIANT[sub.currentVariantId] == null) return false;
+  // Más de 8 cajas (9, 12 o 24): la ruta de plan no les cambia el sabor (409
+  // `box_count_out_of_range`), así que la oferta acabaría en error (1-dic-2026).
+  if (exceedsMaxBoxes(sub)) return false;
   // A mixed subscriber always has an alternative: adjust the mix. Deriving a single
   // "current flavor" from the variant here would report a mix as its dominant flavor
   // and offer "switch to Watermelon", which SILENTLY DESTROYS the mix under a promise
@@ -143,8 +146,11 @@ export function CancelTakeover({
     // has nothing longer — both used to render a dead-end offer with a
     // permanently disabled CTA. Go straight to the 15% instead.
     const sol = solutionFor(reason);
+    // Tampoco con más de 8 cajas: la ruta de plan solo les acepta la frecuencia, y bajar de
+    // cajas acabaría en un 409 (1-dic-2026).
     const noSmallerPlan =
-      reason === "too_expensive" && (subscription?.boxCount ?? 1) <= 1;
+      reason === "too_expensive" &&
+      ((subscription?.boxCount ?? 1) <= 1 || (!!subscription && exceedsMaxBoxes(subscription)));
     const noLongerCadence =
       reason === "not_using_enough" &&
       longerFrequencies(subscription?.frequency ?? "1mo").length === 0;

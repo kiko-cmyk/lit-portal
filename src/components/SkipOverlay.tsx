@@ -6,6 +6,7 @@ import { api } from "@/lib/api-client";
 import { addCycle, spacedFromNext } from "@/lib/cadence";
 import { Lp2Sheet, SheetDoneMark, SheetTitle } from "@/components/Lp2Sheet";
 import { T, useLang } from "@/lib/i18n";
+import { exceedsMaxBoxes } from "@/lib/mix";
 import { BOX_OPTIONS, FREQUENCIES, longerFrequencies } from "@/lib/plan-options";
 import type {
   Frequency,
@@ -72,9 +73,15 @@ export function SkipOverlay({
   const locale = t({ en: "en-US", es: "es-ES" });
 
   const longer = longerFrequencies(subscription.frequency);
+  // Más de MAX_BOXES cajas (9, 12 o 24): la ruta de plan solo les acepta la frecuencia, así
+  // que aquí no se les ofrece bajar de cajas, que acabaría en un 409 (1-dic-2026). Espaciar y
+  // saltar, igual que a todos.
+  const overMax = exceedsMaxBoxes(subscription);
   // Within 24h of the next charge a plan change is blocked (cutoff_passed), so
   // the spacing offer can't move the imminent order — only skipping is possible.
-  const offerAvailable = !subscription.withinCutoff;
+  // Con más de 8 cajas y ya en la frecuencia más larga tampoco queda nada que ofrecer (no hay
+  // selector de cajas): directos a confirmar, sin una oferta vacía por medio.
+  const offerAvailable = !subscription.withinCutoff && !(overMax && longer.length === 0);
 
   const [step, setStep] = useState<Step>("reason");
   const [reason, setReason] = useState<SkipReason | null>(null);
@@ -136,7 +143,9 @@ export function SkipOverlay({
   // ofrecerle 3 a quien tiene 4 en una pantalla que promete aligerar el gasto es
   // ofrecerle perder una caja a cambio de nada. Sin precios cargados todavía no se
   // filtra: mejor enseñar el tramo que esconderlo por una carrera de carga.
-  const boxOptions = BOX_OPTIONS.filter((n) => {
+  // Con más de 8 cajas, ninguno: el selector no se pinta y `offerBoxes` se queda en el
+  // `boxCount` recortado, que el servidor lee como «sin cambio de cajas» (1-dic-2026).
+  const boxOptions = overMax ? [] : BOX_OPTIONS.filter((n) => {
     if (n > subscription.boxCount) return false;
     if (n === subscription.boxCount || !pricing) return true;
     const p = pricing.perBox[n - 1];
@@ -166,6 +175,12 @@ export function SkipOverlay({
 
   // Offer copy tailored to the reason the customer gave.
   const offerCopy = (() => {
+    // Con más de 8 cajas no hay «menos cajas» que ofrecer desde aquí: solo espaciar.
+    if (overMax && (reason === "too_much_product" || reason === "budget")) {
+      return reason === "budget"
+        ? { en: "Lighten the cost: more time between orders.", es: "Aligera el gasto: más tiempo entre pedidos." }
+        : { en: "You've got too much. Space it out.", es: "Te sobra producto. Espácialo." };
+    }
     switch (reason) {
       case "too_much_product":
         return {
@@ -448,9 +463,10 @@ export function SkipOverlay({
             <SheetTitle size="sm" className="" text={t(offerCopy)} />
             <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8C8E87]">
               <T en="Now" es="Ahora" />:{" "}
+              {/* Las cajas REALES (1-dic-2026): a una sub de 12 el recorte le decía 8. */}
               {t({
-                en: `${subscription.boxCount} ${subscription.boxCount === 1 ? "box" : "boxes"}, every ${freqLabel(subscription.frequency)}`,
-                es: `${subscription.boxCount} ${subscription.boxCount === 1 ? "caja" : "cajas"}, cada ${freqLabel(subscription.frequency)}`,
+                en: `${subscription.totalBoxes} ${subscription.totalBoxes === 1 ? "box" : "boxes"}, every ${freqLabel(subscription.frequency)}`,
+                es: `${subscription.totalBoxes} ${subscription.totalBoxes === 1 ? "caja" : "cajas"}, cada ${freqLabel(subscription.frequency)}`,
               })}
             </p>
 

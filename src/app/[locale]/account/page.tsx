@@ -1079,7 +1079,8 @@ function PlanCard({
         <Figure
           size="sm"
           className={`border-b ${cell} py-4 pr-3 md:pr-[18px]`}
-          value={subscription.boxCount}
+          // Las REALES (1-dic-2026), también por encima de 8: el `boxCount` recortado decía 8.
+          value={subscription.totalBoxes}
           label={t({ en: "Boxes per delivery", es: "Cajas por envío" })}
         />
         <Figure
