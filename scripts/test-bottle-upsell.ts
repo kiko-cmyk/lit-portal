@@ -9,7 +9,9 @@
 import { readFileSync } from "node:fs";
 import {
   BOTTLE_UPSELL_FROM,
+  BOTTLE_UPSELL_ON,
   bottleStillAvailable,
+  bottleUpsellBySub,
   showsBottleUpsell,
 } from "../src/lib/bottle-upsell";
 
@@ -95,8 +97,77 @@ check(
   "PlanOverlay.tsx: aviso y botón «Llevarme 2»",
 );
 
-if (failed) {
-  console.error(`\n${failed} fallo(s)`);
-  process.exit(1);
+// ── Aviso de 48 h: bottleUpsell por suscripción (1-dic-2026, aviso de Kiko) ───
+check("el interruptor del aviso está encendido", BOTTLE_UPSELL_ON === true, "BOTTLE_UPSELL_ON tiene que estar a true salvo que se apague a propósito");
+const bottleSrc = read("src/lib/bottle-upsell.ts");
+check(
+  "el interruptor apaga portal y email a la vez",
+  /if \(!BOTTLE_UPSELL_ON\) return false;/.test(bottleSrc),
+  "showsBottleUpsell tiene que devolver false con BOTTLE_UPSELL_ON a false",
+);
+const reminder = read("src/lib/renewal-reminder.ts");
+check(
+  "el evento lleva bottleUpsell cuando el bucket lo pide",
+  /cfg\.withBottleUpsell \? \{ bottleUpsell: bottleUpsellBySeal\?\.get\(c\.sealId\) === true \}/.test(reminder),
+  "renewal-reminder.ts: eventProps con bottleUpsell",
+);
+check(
+  "solo el aviso de 48 h lo pide",
+  /withBottleUpsell: true/.test(read("src/app/api/cron/renewal-reminder/route.ts")) &&
+    !/withBottleUpsell/.test(read("src/app/api/cron/renewal-reminder-7d/route.ts")),
+  "renewal-reminder/route.ts con withBottleUpsell: true; renewal-reminder-7d sin él",
+);
+
+async function main() {
+  const NEW = "2026-12-05T10:00:00+01:00";
+  const OLD = "2026-11-20T10:00:00+01:00";
+  const asked: string[] = [];
+  const tags: Record<string, string[]> = {
+    c1: [],
+    c2: ["botella-en-espera"],
+    c3: ["botella-dada"],
+    c4: ["vip"],
+  };
+  const tagsOf = async (id: string) => {
+    asked.push(id);
+    if (id === "boom") throw new Error("Shopify caído");
+    return tags[id] ?? [];
+  };
+  const r = await bottleUpsellBySub(
+    [
+      { sealId: "s1", boxCount: 1, createdAt: NEW, customerId: "c1" },
+      { sealId: "s2", boxCount: 1, createdAt: NEW, customerId: "c2" },
+      { sealId: "s3", boxCount: 1, createdAt: NEW, customerId: "c3" },
+      { sealId: "s4", boxCount: 1, createdAt: OLD, customerId: "c4" },
+      { sealId: "s5", boxCount: 2, createdAt: NEW, customerId: "c4" },
+      { sealId: "s6", boxCount: 1, createdAt: NEW, customerId: null },
+      { sealId: "s7", boxCount: 1, createdAt: NEW, customerId: "boom" },
+    ],
+    tagsOf,
+  );
+  check("alta nueva de 1 caja sin etiquetas: bloque", r.get("s1") === true, "s1 → true");
+  check("botella-en-espera: sin bloque (ya la tiene prometida)", r.get("s2") === false, "s2 → false");
+  check("botella-dada: sin bloque", r.get("s3") === false, "s3 → false");
+  check("suscripción de antes del corte: sin bloque", r.get("s4") === false, "s4 → false");
+  check("2 cajas: sin bloque", r.get("s5") === false, "s5 → false");
+  check("sin cliente de Shopify: sin bloque", r.get("s6") === false, "s6 → false");
+  check("si Shopify falla: sin bloque, sin romper", r.get("s7") === false, "s7 → false");
+  check(
+    "solo se pregunta a Shopify por las que podrían llevarlo",
+    asked.join(",") === "c1,c2,c3,boom",
+    `preguntadas: ${asked.join(",")} (ni la de antes del corte ni la de 2 cajas)`,
+  );
 }
-console.log("\nbottle-upsell OK");
+
+main()
+  .catch((e) => {
+    console.error(e);
+    failed++;
+  })
+  .then(() => {
+    if (failed) {
+      console.error(`\n${failed} fallo(s)`);
+      process.exit(1);
+    }
+    console.log("\nbottle-upsell OK");
+  });

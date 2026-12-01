@@ -50,6 +50,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { alertSlackErrorAwaited, alertSlackNoticeAwaited } from "./alert";
 import { isDryRunRequest } from "./api-helpers";
+import { bottleUpsellBySub } from "./bottle-upsell";
 import { CronAuthError, requireCron } from "./cron-auth";
 import { runAsBackgroundJob } from "./http-timeout";
 import { klaviyo } from "./klaviyo";
@@ -84,6 +85,7 @@ import {
   type SealSubscription,
 } from "./seal";
 import { formatShipDateEs } from "./ship-date-label";
+import { shopifyAdmin } from "./shopify-admin";
 import { supabaseAdmin } from "./supabase";
 
 const H = 60 * 60 * 1000;
@@ -117,6 +119,12 @@ export type RenewalReminderConfig = {
    * the Klaviyo profile address, which need not be the subscription's.
    */
   withShippingAddress?: boolean;
+  /**
+   * Manda `bottleUpsell` en el evento (lib/bottle-upsell.ts, la misma regla que el portal). Solo el de
+   * 48 h: el bloque «Con 2 cajas o más, tu próximo envío lleva botella de regalo» de sus emails de
+   * marketing sale únicamente con `event.bottleUpsell` (1-dic-2026).
+   */
+  withBottleUpsell?: boolean;
   /** Run the mix price-drift assertion. 48h only — see the check itself. */
   checkMixPrice?: boolean;
 };
@@ -147,6 +155,9 @@ type Candidate = {
   /** Boxes per flavor, so the email can list a mix. */
   composition: FlavorComposition[];
   shippingAddress: ReminderAddress;
+  /** `order_placed` de Seal y el cliente de Shopify: para `bottleUpsell` (lib/bottle-upsell.ts). */
+  createdAt: string;
+  customerId: string | null;
 };
 
 /**
@@ -911,6 +922,8 @@ async function runBucket(
       flavor: extractFlavorSummary(s),
       composition,
       shippingAddress: addressOf(s),
+      createdAt: s.order_placed ?? "",
+      customerId: s.customer_id ? String(s.customer_id) : null,
     });
   }
 
@@ -984,6 +997,10 @@ async function runBucket(
   // debajo del catálogo, así que la escalera diría 85,05 en un email cuya tarjeta se
   // va a cobrar 67,93. Hoy el payload no lleva precio y por eso ningún email puede
   // contradecir al cobro.
+  // Aviso de la botella (lib/bottle-upsell.ts): se rellena tras la deduplicación, solo para los que se
+  // van a avisar. Sin dato, false: el email sale sin el bloque de la botella.
+  let bottleUpsellBySeal: Map<string, boolean> | null = null;
+
   const eventProps = (c: Candidate, locale: string): Record<string, unknown> => ({
     hoursBefore: cfg.hoursBefore,
     sealSubscriptionId: c.sealId,
@@ -1003,9 +1020,19 @@ async function runBucket(
     flavor_mix: c.composition.map((x) => ({ flavor: shortLabel(x.flavor), boxes: x.boxes })),
     locale,
     ...(cfg.withShippingAddress ? { shippingAddress: c.shippingAddress } : {}),
+    ...(cfg.withBottleUpsell ? { bottleUpsell: bottleUpsellBySeal?.get(c.sealId) === true } : {}),
   });
 
   const pending = candidates.filter((c) => !alreadySent.has(c.sealId));
+
+  if (cfg.withBottleUpsell) {
+    try {
+      bottleUpsellBySeal = await bottleUpsellBySub(pending, async (id) => (await shopifyAdmin.getCustomerEmailAndTags(id)).tags);
+    } catch (e) {
+      // bottleUpsellBySub no lanza (cada lectura va en su try); esto es por si acaso: sin dato, sin bloque.
+      console.warn(`[${cfg.label}] bottleUpsell sin calcular; los emails salen sin el bloque de la botella`, e);
+    }
+  }
 
   if (dryRun) {
     return NextResponse.json({

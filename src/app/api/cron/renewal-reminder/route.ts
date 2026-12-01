@@ -36,5 +36,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     path: "/api/cron/renewal-reminder",
     checkMixPrice: true,
     withShippingAddress: true,
+    // `bottleUpsell` en el evento: el bloque de la botella de los emails de marketing de la rama
+    // «1 caja sin etiqueta» del flow RE2Zq2 solo sale con él (lib/bottle-upsell.ts, 1-dic-2026).
+    withBottleUpsell: true,
   });
 }
