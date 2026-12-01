@@ -26,6 +26,7 @@ export function PlanOverlay({
   onClose,
   onUpdated,
   initialFrequency,
+  bottleUpsell = false,
 }: {
   subscription: Subscription;
   onClose: () => void;
@@ -42,6 +43,12 @@ export function PlanOverlay({
    * quiere aquí.
    */
   initialFrequency?: Frequency;
+  /**
+   * Aviso de la botella de regalo con 2 cajas o más (lib/bottle-upsell.ts): suscripción nueva de
+   * 1 caja, sin botella dada ni prometida. Lo calcula la página que abre esta pantalla; si falta,
+   * no se enseña.
+   */
+  bottleUpsell?: boolean;
 }) {
   const [boxCount, setBoxCount] = useState<number>(subscription.boxCount);
   const [frequency, setFrequency] = useState<Frequency>(
@@ -394,6 +401,30 @@ export function PlanOverlay({
                 ))}
               </div>
             </div>
+
+            {/* Botella de regalo al pasar de 1 a 2 cajas o más (Juan, 1-dic-2026). Solo para una
+                suscripción nueva de 1 caja sin botella dada ni prometida (lib/bottle-upsell.ts).
+                Se queda mientras el cliente elige: con 2 o más le confirma lo que se lleva, y el
+                botón solo sale mientras sigue en 1. */}
+            {bottleUpsell && (
+              <div className="lp2-notice mt-4 px-5 py-4">
+                <p className="m-0 font-semibold">
+                  <T
+                    en="With 2 or more boxes, your next delivery comes with a gift bottle."
+                    es="Con 2 cajas o más, tu próximo envío lleva botella de regalo."
+                  />
+                </p>
+                {boxCount === 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setBoxCount(2)}
+                    className="mt-3 cursor-pointer rounded-full bg-[#2F343D] px-4 py-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[color:var(--color-bold-yellow)]"
+                  >
+                    <T en="Take 2" es="Llevarme 2" />
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Upsell del pack 3+1: con 3 cajas, la 4ª es gratis (escalera web
                 2026-08-22), y con 7 la 8ª, que completa el segundo pack (1-dic-2026).
