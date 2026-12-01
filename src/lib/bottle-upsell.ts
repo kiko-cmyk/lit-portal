@@ -14,10 +14,18 @@
  *   - dada de alta desde el corte (`createdAt` = `order_placed` de Seal, el mismo campo con el que
  *     la máquina separa las suscripciones de antes y de después),
  *   - cliente sin ninguna de esas tres etiquetas.
- * El aviso de 48 h de Klaviyo (flow RE2Zq2) separa con las mismas etiquetas en su rama
- * «1 caja sin etiqueta».
+ * El aviso de 48 h de Klaviyo (flow RE2Zq2) usa ESTA misma regla: el cron le manda `bottleUpsell` en el
+ * evento y el bloque de la botella del email solo sale con él (1-dic-2026, aviso de Kiko). La rama del
+ * flow «1 caja sin etiqueta» no mira `botella-en-espera`, y sin esto el email le pediría subir a 2 cajas
+ * a un cliente de antes que ya la tiene prometida.
  */
 import type { Subscription } from "@/lib/types";
+
+/**
+ * Interruptor del aviso, en el portal y en el email a la vez. El aviso promete la botella en «tu próximo
+ * envío» y no mira el stock: si no llegan las botellas (aviso de Kiko), se pone a false y se despliega.
+ */
+export const BOTTLE_UPSELL_ON = true;
 
 /** 2-dic-2026 00:00 en Madrid: el corte de la regla, igual que los descuentos de la botella. */
 export const BOTTLE_UPSELL_FROM = "2026-12-01T23:00:00Z";
@@ -41,7 +49,33 @@ export function showsBottleUpsell(
   sub: Pick<Subscription, "boxCount" | "createdAt"> | null | undefined,
   bottleAvailable: boolean | undefined,
 ): boolean {
+  if (!BOTTLE_UPSELL_ON) return false;
   if (!sub || bottleAvailable !== true || sub.boxCount !== 1) return false;
   const placed = Date.parse(sub.createdAt ?? "");
   return Number.isFinite(placed) && placed >= Date.parse(BOTTLE_UPSELL_FROM);
+}
+
+/**
+ * `bottleUpsell` del evento del aviso de 48 h, por suscripción de Seal. Las etiquetas del cliente solo se
+ * piden a Shopify para las que podrían llevarlo (1 caja y alta desde el corte), así que casi nunca cuesta
+ * una llamada. Si la lectura falla, false: el email sale sin el aviso, nunca con una promesa de más.
+ */
+export async function bottleUpsellBySub(
+  subs: ReadonlyArray<{ sealId: string; boxCount: number; createdAt: string; customerId: string | null }>,
+  tagsOf: (customerId: string) => Promise<readonly string[]>,
+): Promise<Map<string, boolean>> {
+  const out = new Map<string, boolean>();
+  for (const s of subs) {
+    out.set(s.sealId, false);
+    if (!s.customerId || !showsBottleUpsell(s, true)) continue;
+    try {
+      out.set(s.sealId, showsBottleUpsell(s, bottleStillAvailable(await tagsOf(s.customerId))));
+    } catch (e) {
+      console.warn("[bottle-upsell] sin las etiquetas del cliente: el aviso de 48 h sale sin la botella", {
+        sub: s.sealId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+  return out;
 }
