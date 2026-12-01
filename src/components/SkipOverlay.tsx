@@ -174,7 +174,8 @@ export function SkipOverlay({
 
   const freqLabel = (f: Frequency) =>
     (FREQUENCIES.find((x) => x.value === f)?.[t({ en: "en", es: "es" }) as "en" | "es"] ?? f)
-      .replace(/^Every /, "")
+      // «Cada» también: la línea «Ahora:» ya lo pone, y en español salía «cada cada 1 mes» (1-dic-2026).
+      .replace(/^(Every|Cada) /i, "")
       .toLowerCase();
 
   const fmt = (d: Date) => d.toLocaleDateString(locale, DATE_OPTS);
