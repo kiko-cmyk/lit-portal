@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api-client";
 import { Lp2Sheet, SheetDoneMark, SheetTitle } from "@/components/Lp2Sheet";
 import { formatEuro } from "@/lib/format-price";
+import { frequencyLabel } from "@/lib/frequency-label";
 import { T, useLang, useLangValue } from "@/lib/i18n";
-import { compositionLabel, exceedsMaxBoxes, MAX_BOXES, resplitOnBoxChange } from "@/lib/mix";
+import { compositionLabel, exceedsMaxBoxes, MAX_BOXES, planBoxFields, resplitOnBoxChange } from "@/lib/mix";
 import { BOX_OPTIONS, FREQUENCIES } from "@/lib/plan-options";
 import { DEFAULT_FLAVOR, flavorKeyForVariant, PACK4_BOXES } from "@/lib/seal-plans";
 import type { Frequency, PricingResponse, Subscription } from "@/lib/types";
@@ -50,7 +51,14 @@ export function PlanOverlay({
    */
   bottleUpsell?: boolean;
 }) {
-  const [boxCount, setBoxCount] = useState<number>(subscription.boxCount);
+  // Más de MAX_BOXES cajas (9, 12 o 24, compradas así en el checkout), 1-dic-2026. La pantalla
+  // enseña su plan real («Ahora: 12 cajas…») y el selector de 1 a 8 SIN ninguno marcado:
+  // `boxCount` null es «no ha elegido número». Sin elegir, la petición es solo de frecuencia;
+  // eligiendo N, se le pasa a N cajas a precio de catálogo (planBoxFields manda la señal).
+  const overMax = exceedsMaxBoxes(subscription);
+  /** Las cajas que tiene: las reales (con 1..8 cajas, las de siempre). */
+  const currentBoxes = subscription.totalBoxes;
+  const [boxCount, setBoxCount] = useState<number | null>(overMax ? null : subscription.boxCount);
   const [frequency, setFrequency] = useState<Frequency>(
     initialFrequency ?? subscription.frequency,
   );
@@ -64,14 +72,8 @@ export function PlanOverlay({
   const [uncertain, setUncertain] = useState(false);
   const t = useLang();
   const lang = useLangValue();
-  // Más de MAX_BOXES cajas (9, 12 o 24, compradas así en el checkout). La ruta de plan solo
-  // les acepta la frecuencia: el selector de 1 a 8 salía en 8 y cualquier otro número acababa
-  // en un 409 con un texto sobre el precio que no venía a cuento (1-dic-2026). Se enseña su
-  // plan real y la frecuencia se cambia como siempre: `boxCount` sigue siendo el recortado,
-  // que es lo que el servidor lee como «sin cambio de cajas».
-  const overMax = exceedsMaxBoxes(subscription);
-  /** Las cajas de los textos: las reales cuando no se pueden cambiar desde aquí. */
-  const shownBoxes = overMax ? subscription.totalBoxes : boxCount;
+  /** Las cajas del plan que se enseña: las elegidas o, sin elegir, las que tiene. */
+  const shownBoxes = boxCount ?? currentBoxes;
 
   useEffect(() => {
     // Price the customer's current flavor (identical across flavors today, but
@@ -82,9 +84,10 @@ export function PlanOverlay({
       .catch(() => null);
   }, [subscription.currentVariantId]);
 
-  const newPrice = pricing ? pricing.perBox[boxCount - 1] : null;
+  // Sin número elegido (más de 8 cajas) no hay precio nuevo que enseñar: el suyo va arriba.
+  const newPrice = pricing && boxCount !== null ? pricing.perBox[boxCount - 1] : null;
   const newCompare =
-    pricing && pricing.compareAtPerBox ? pricing.compareAtPerBox[boxCount - 1] : null;
+    pricing && pricing.compareAtPerBox && boxCount !== null ? pricing.compareAtPerBox[boxCount - 1] : null;
   // Lo que el cliente paga HOY sale del CONTRATO (chargeTotalCents), nunca del
   // catálogo: un trimestral legacy paga 67,93 y el catálogo ya dice 85,05
   // (escalera web 2026-08-22) — usar el catálogo como "precio actual" falseaba
@@ -94,10 +97,12 @@ export function PlanOverlay({
     ? subscription.chargeTotalCents / 100
     : null;
   const currentPrice =
-    realCurrent ?? (pricing ? pricing.perBox[subscription.boxCount - 1] : null);
+    realCurrent ?? (pricing ? pricing.perBox[currentBoxes - 1] ?? null : null);
 
-  const hasChange =
-    boxCount !== subscription.boxCount || frequency !== subscription.frequency;
+  // Contra las cajas REALES: a una sub de 12, elegir 8 es cambiar de cajas (su `boxCount`
+  // recortado también dice 8, y compararlo con él callaría justo la bajada).
+  const boxesChanged = boxCount !== null && boxCount !== currentBoxes;
+  const hasChange = boxesChanged || frequency !== subscription.frequency;
 
   // Mixed subscription + a box-count change: the split has to be recomputed, and the
   // customer must SEE the result before confirming. The server refuses to guess
@@ -106,8 +111,8 @@ export function PlanOverlay({
   // server would use and sent explicitly.
   const currentMix = subscription.composition ?? [];
   const isMixed = currentMix.length > 1;
-  const boxesChanged = boxCount !== subscription.boxCount;
-  const projectedMix = isMixed && boxesChanged ? resplitOnBoxChange(currentMix, boxCount) : null;
+  const projectedMix =
+    isMixed && boxesChanged && boxCount !== null ? resplitOnBoxChange(currentMix, boxCount) : null;
   const mixCollapses = !!projectedMix && projectedMix.length < currentMix.length;
 
   // Sin cambio de cajas, el número grande es lo que el cliente PAGA; al mover
@@ -115,10 +120,8 @@ export function PlanOverlay({
   // nota 5-6 solo aplican cuando lo mostrado ES el precio de catálogo (un legacy
   // a 90,57 con 4 cajas no tiene el pack y no debe ver "1 caja gratis").
   const displayPrice = !boxesChanged && realCurrent !== null ? realCurrent : newPrice;
-  // Con más de 8 cajas `newPrice` es el catálogo de 8, que no es el suyo: sin chapas ni
-  // textos de packs (el precio que se enseña es solo lo que paga hoy).
   const atCatalog =
-    !overMax && displayPrice !== null && newPrice !== null && Math.abs(displayPrice - newPrice) < 0.005;
+    displayPrice !== null && newPrice !== null && Math.abs(displayPrice - newPrice) < 0.005;
   // Un contrato POR DEBAJO del catálogo (la escalera vieja: 67,93 por 3 cajas) que
   // cambia de nº de cajas pasa a pagar catálogo, y eso es una SUBIDA aunque el destino
   // traiga caja gratis. Sin esto, `atCatalog` es true en cuanto boxesChanged (porque
@@ -132,9 +135,11 @@ export function PlanOverlay({
   // Con 3 o 7 cajas la siguiente completa un pack 3+1: cuesta lo mismo, es la gratis
   // (escalera ⌊n/4⌋ packs + sueltas; 7 → 8 desde el 1-dic-2026). Null si no aplica.
   const freeNextBox =
-    boxCount % PACK4_BOXES === PACK4_BOXES - 1 && boxCount + 1 <= MAX_BOXES ? boxCount + 1 : null;
+    boxCount !== null && boxCount % PACK4_BOXES === PACK4_BOXES - 1 && boxCount + 1 <= MAX_BOXES
+      ? boxCount + 1
+      : null;
   // Packs 3+1 que lleva el número de cajas elegido: 1 de 4 a 7, 2 con 8.
-  const packsInPlan = Math.floor(boxCount / PACK4_BOXES);
+  const packsInPlan = boxCount !== null ? Math.floor(boxCount / PACK4_BOXES) : 0;
 
   const handleConfirm = async () => {
     if (!hasChange) return;
@@ -148,12 +153,13 @@ export function PlanOverlay({
       const updated = await api<Subscription>("/api/subscription/plan", {
         method: "PATCH",
         body: JSON.stringify({
-          boxCount,
+          // `boxCount` y las cajas que enseña esta pantalla (`seenBoxCount`, 1-dic-2026): con
+          // ellas el servidor distingue un cambio de solo frecuencia de una pestaña de antes
+          // del tope de 8, que enseñaba 6 a una sub de 7-8 y mandaría 6 como si quisiera bajar.
+          // Con más de 8 cajas: nada de cajas si no ha elegido número (solo frecuencia), o la
+          // bajada con su señal, `seenTotalBoxes`. Ver planBoxFields.
+          ...planBoxFields(subscription, boxCount),
           frequency,
-          // Las cajas que enseña esta pantalla (1-dic-2026). Con ellas el servidor distingue
-          // un cambio de solo frecuencia de una pestaña de antes del tope de 8, que enseñaba
-          // 6 a una sub de 7-8 y mandaría 6 como si quisiera bajar de cajas.
-          seenBoxCount: subscription.boxCount,
           // Mixed sub changing box count: send the split we SHOWED the customer, so
           // the server applies exactly that instead of inferring one.
           ...(projectedMix ? { mix: projectedMix } : {}),
@@ -389,16 +395,18 @@ export function PlanOverlay({
             </p>
             <SheetTitle thin={t({ en: "Your", es: "Tu" })} bold={t({ en: "plan", es: "plan" })} />
 
-            {/* Box count picker. Con más de 8 cajas no hay selector que valga: su plan real y
-                cómo cambiar las cajas (1-dic-2026). */}
-            {overMax ? (
-              <div className="lp2-notice mt-6 px-5 py-4">
+            {/* Más de 8 cajas (1-dic-2026): su plan real, porque en el selector no está. */}
+            {overMax && (
+              <p className="mt-3 mb-0 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8C8E87]">
                 <T
-                  en={`Your plan has ${subscription.totalBoxes} boxes per delivery. You can change how often it arrives here. To change the number of boxes, write to us and we'll do it for you.`}
-                  es={`Tu plan tiene ${subscription.totalBoxes} cajas por envío. Desde aquí puedes cambiar la frecuencia. Para cambiar el número de cajas, escríbenos y lo hacemos nosotros.`}
+                  en={`Now: ${currentBoxes} boxes, ${frequencyLabel(subscription.frequency, "en").toLowerCase()}${subscription.chargeTotalCents > 0 ? `, ${formatEuro(subscription.chargeTotalCents, "en")}` : ""}`}
+                  es={`Ahora: ${currentBoxes} cajas, ${frequencyLabel(subscription.frequency, "es").toLowerCase()}${subscription.chargeTotalCents > 0 ? `, ${formatEuro(subscription.chargeTotalCents, "es")}` : ""}`}
                 />
-              </div>
-            ) : (
+              </p>
+            )}
+
+            {/* Box count picker. Con más de 8 cajas sale sin ninguno marcado, y volver a pulsar
+                el elegido lo desmarca: sin número, solo cambia la frecuencia (1-dic-2026). */}
             <div className="mt-6">
               <span className="lp2-label">
                 <T en="Boxes per shipment" es="Cajas por envío" />
@@ -411,7 +419,7 @@ export function PlanOverlay({
                   <button
                     key={n}
                     type="button"
-                    onClick={() => setBoxCount(n)}
+                    onClick={() => setBoxCount(overMax && boxCount === n ? null : n)}
                     aria-pressed={boxCount === n}
                     className={`lp2-option py-3 text-[18px] ${boxCount === n ? "is-on" : ""}`}
                   >
@@ -420,7 +428,6 @@ export function PlanOverlay({
                 ))}
               </div>
             </div>
-            )}
 
             {/* Botella de regalo al pasar de 1 a 2 cajas o más (Juan, 1-dic-2026). Solo para una
                 suscripción nueva de 1 caja sin botella dada ni prometida (lib/bottle-upsell.ts).
@@ -494,8 +501,8 @@ export function PlanOverlay({
                 <p className="mt-2 mb-0 text-[12px] leading-[1.45] text-[#5E6168]">
                   {mixCollapses ? (
                     <T
-                      en={`With ${boxCount} box${boxCount > 1 ? "es" : ""} we'll keep ${compositionLabel(projectedMix)}.`}
-                      es={`Con ${boxCount} caja${boxCount > 1 ? "s" : ""} mantendremos ${compositionLabel(projectedMix)}.`}
+                      en={`With ${shownBoxes} box${shownBoxes > 1 ? "es" : ""} we'll keep ${compositionLabel(projectedMix)}.`}
+                      es={`Con ${shownBoxes} caja${shownBoxes > 1 ? "s" : ""} mantendremos ${compositionLabel(projectedMix)}.`}
                     />
                   ) : (
                     <T
@@ -525,9 +532,9 @@ export function PlanOverlay({
               </select>
             </div>
 
-            {/* Price preview. Con más de 8 cajas, solo si sabemos lo que paga hoy: sin eso el
-                número sería el catálogo de 8. */}
-            {pricing && newPrice !== null && (!overMax || realCurrent !== null) && (
+            {/* Price preview. Con más de 8 cajas y sin número elegido no sale: no hay precio
+                nuevo, y lo que paga hoy ya está arriba («Ahora: …»). */}
+            {pricing && newPrice !== null && (
               <div className="lp2-card mt-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="lp2-label mb-0">
@@ -580,16 +587,17 @@ export function PlanOverlay({
                 {boxesChanged &&
                   currentPrice !== null &&
                   newPrice !== null &&
-                  boxCount < subscription.boxCount &&
+                  boxCount !== null &&
+                  boxCount < currentBoxes &&
                   Math.abs(newPrice - currentPrice) <= 0.004 && (
                   <div className="lp2-notice mt-3">
                     <T
-                      en={`Heads up: ${boxCount} boxes costs the same as ${subscription.boxCount}, ${formatEuro(Math.round(newPrice * 100), "en")}. You would get one box less for the same price, so going back up to ${subscription.boxCount} is the better deal.`}
-                      es={`Ojo: ${boxCount} cajas cuestan lo mismo que ${subscription.boxCount}, ${formatEuro(Math.round(newPrice * 100), "es")}. Recibirías una caja menos por el mismo precio, así que te sale mejor quedarte en ${subscription.boxCount}.`}
+                      en={`Heads up: ${boxCount} boxes costs the same as ${currentBoxes}, ${formatEuro(Math.round(newPrice * 100), "en")}. You would get one box less for the same price, so going back up to ${currentBoxes} is the better deal.`}
+                      es={`Ojo: ${boxCount} cajas cuestan lo mismo que ${currentBoxes}, ${formatEuro(Math.round(newPrice * 100), "es")}. Recibirías una caja menos por el mismo precio, así que te sale mejor quedarte en ${currentBoxes}.`}
                     />
                   </div>
                 )}
-                {boxCount >= 5 && packsInPlan === 1 && showsFreeBoxPerks && (
+                {boxCount !== null && boxCount >= 5 && packsInPlan === 1 && showsFreeBoxPerks && (
                   <p className="mt-1.5 mb-0 text-[12px] text-[#5E6168]">
                     <T
                       en="Includes the 3+1 pack (1 free box in every shipment)."

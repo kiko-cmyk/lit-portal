@@ -9,7 +9,7 @@ import { SheetArrow, SheetClose, SheetDoneMark, SheetTitle } from "@/components/
 import { FlavorThumb } from "@/components/MixBuilder";
 import { formatEuro } from "@/lib/format-price";
 import { frequencyLabel } from "@/lib/frequency-label";
-import { compositionLabel, exceedsMaxBoxes } from "@/lib/mix";
+import { compositionLabel, exceedsMaxBoxes, planBoxFields } from "@/lib/mix";
 import { BOX_OPTIONS, longerFrequencies } from "@/lib/plan-options";
 import { portalHref } from "@/lib/portal-link";
 import {
@@ -146,11 +146,8 @@ export function CancelTakeover({
     // has nothing longer — both used to render a dead-end offer with a
     // permanently disabled CTA. Go straight to the 15% instead.
     const sol = solutionFor(reason);
-    // Tampoco con más de 8 cajas: la ruta de plan solo les acepta la frecuencia, y bajar de
-    // cajas acabaría en un 409 (1-dic-2026).
     const noSmallerPlan =
-      reason === "too_expensive" &&
-      ((subscription?.boxCount ?? 1) <= 1 || (!!subscription && exceedsMaxBoxes(subscription)));
+      reason === "too_expensive" && (subscription?.boxCount ?? 1) <= 1;
     const noLongerCadence =
       reason === "not_using_enough" &&
       longerFrequencies(subscription?.frequency ?? "1mo").length === 0;
@@ -420,6 +417,10 @@ function Solucion({
 
   const freq = subscription?.frequency ?? "1mo";
   const boxCount = subscription?.boxCount ?? 1;
+  // Las cajas que tiene de verdad (1-dic-2026). Con más de 8, `boxCount` es el recorte a 8, y
+  // comparar con él dejaba fuera la opción 8 y leía 12 → 8 como «sin cambio». Con 1..8 cajas
+  // las dos son la misma.
+  const realBoxes = subscription?.totalBoxes ?? boxCount;
   const currentShip = subscription?.nextShipDate ? new Date(subscription.nextShipDate) : null;
   const fmt = (d: Date) => d.toLocaleDateString(locale, { day: "numeric", month: "long" });
 
@@ -439,14 +440,15 @@ function Solucion({
   // 67,93 y el catálogo dice 85,05 — aviso de Kiko, 23-ago-2026).
   const curPrice = subscription?.chargeTotalCents
     ? subscription.chargeTotalCents / 100
-    : pricing ? pricing.perBox[boxCount - 1] ?? null : null;
+    : pricing ? pricing.perBox[realBoxes - 1] ?? null : null;
   // Escalera web: solo se ofrecen tramos que de verdad cuestan menos que lo que
   // el cliente PAGA (a un pack de 4 a 85,05 no se le ofrece bajar a 3 con ahorro
   // 0,00 €; a un legacy SL120 a 90,57 sí, porque 3 cajas a 85,05 le ahorra) —
   // misma promesa de la pantalla ("pagas menos"), medida contra su precio real.
+  // Con más de 8 cajas (1-dic-2026), de 1 a 8: todas son menos cajas.
   const fewerBoxOptions = BOX_OPTIONS.filter(
     (n) =>
-      n < boxCount &&
+      n < realBoxes &&
       (!pricing || curPrice === null || pricing.perBox[n - 1] < curPrice),
   );
   // ¿Este contrato paga por debajo del catálogo (escalera vieja)? Entonces cambiar el
@@ -464,7 +466,7 @@ function Solucion({
   // debajo de cualquier tramo posible.
   const catalogueForBoxes =
     pricing !== null
-      ? pricing.perBox[boxCount - 1] ?? pricing.perBox[pricing.perBox.length - 1] ?? null
+      ? pricing.perBox[realBoxes - 1] ?? pricing.perBox[pricing.perBox.length - 1] ?? null
       : null;
   const belowCatalogue =
     curPrice !== null && catalogueForBoxes !== null
@@ -781,7 +783,7 @@ function Solucion({
             </button>
           ))}
         </div>
-        {boxCount === 4 && hasPackPrice && (
+        {realBoxes === 4 && hasPackPrice && (
           <p className="mt-3 text-[12px] text-[#F2F1EA]/60">
             <T
               en="You already get 1 free box with the 3+1 pack."
@@ -789,7 +791,7 @@ function Solucion({
             />
           </p>
         )}
-        {boxCount === 8 && hasTwoPackPrice && (
+        {realBoxes === 8 && hasTwoPackPrice && (
           <p className="mt-3 text-[12px] text-[#F2F1EA]/60">
             <T
               en="You already get 2 free boxes with your two 3+1 packs."
@@ -826,14 +828,14 @@ function Solucion({
         <div className="mt-8 space-y-3">
           <button
             type="button"
-            disabled={busy || offerBoxes === boxCount}
+            disabled={busy || offerBoxes === realBoxes}
             onClick={() =>
               applyPlan({
-                boxCount: offerBoxes,
+                // `boxCount` y las cajas que enseña la pantalla (1-dic-2026, ver PlanOverlay); con
+                // más de 8, además la señal de la bajada, `seenTotalBoxes`. Ver planBoxFields.
+                ...planBoxFields({ boxCount, totalBoxes: realBoxes }, offerBoxes),
                 frequency: freq,
                 expectedLineIds: subscription?.lines?.map((l) => l.itemId),
-                // Las cajas que enseña la pantalla (1-dic-2026, ver PlanOverlay).
-                seenBoxCount: boxCount,
               })
             }
             className="lp2-cta"

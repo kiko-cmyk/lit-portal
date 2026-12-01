@@ -67,10 +67,10 @@ import {
  *
  * NO es el registro de variantes por sabor (`BoxCount`, 1..6): 7 y 8 cajas se escriben
  * como pack + sueltas o como dos packs. Por encima de 8 (los contratos viejos de 9, 12
- * y 24 cajas) todo sigue como antes: getBoxCount recorta y avisa, la ruta no reescribe
- * líneas ("Contact support") y la escalera no se consulta. Lo único que cambia (1-dic-2026)
- * es lo que se les ENSEÑA: sus cajas reales (`Subscription.totalBoxes`, ver
- * boxCountsFromTotal), y pantallas que solo ofrecen lo que la ruta acepta (la frecuencia).
+ * y 24 cajas) getBoxCount recorta y avisa, y la escalera no las tarifica. Desde el
+ * 1-dic-2026 se les ENSEÑAN sus cajas reales (`Subscription.totalBoxes`, ver
+ * boxCountsFromTotal) y pueden bajar ellas mismas a 1..8 cajas desde el portal: la bajada
+ * lleva la señal `seenTotalBoxes` (planBoxFields, y en la ruta `@/lib/plan-boxes`).
  */
 export const MAX_BOXES = 8;
 
@@ -95,13 +95,38 @@ export function boxCountsFromTotal(total: number): { boxCount: number; totalBoxe
 }
 
 /**
- * ¿Lleva la suscripción más cajas de las que el portal sabe cambiar? A esas la ruta de plan
- * solo les acepta cambios de frecuencia: cualquier cambio de cajas o de sabores acaba en un
- * 409 `box_count_out_of_range`. Las pantallas no les ofrecen lo que fallaría: enseñan su
- * plan real y piden que nos escriban para cambiar cajas o sabores.
+ * ¿Lleva la suscripción más cajas de las que la escalera sabe tarificar (9, 12 o 24)? A esas
+ * la ruta de plan les acepta cambiar la frecuencia y, desde el 1-dic-2026, BAJAR a 1..8 cajas
+ * (con la señal de planBoxFields). Cambiar de sabor con las mismas cajas no tiene precio
+ * desde aquí (409 `box_count_out_of_range`), así que las pantallas no lo ofrecen.
  */
 export function exceedsMaxBoxes(sub: { totalBoxes: number }): boolean {
   return sub.totalBoxes > MAX_BOXES;
+}
+
+/**
+ * Las cajas que manda una pantalla en un cambio de plan (1-dic-2026). Un solo sitio para
+ * PlanOverlay, «Ajustar mi plan» (SkipOverlay) y «menos cajas» (CancelTakeover), porque de
+ * esto depende que la ruta no lea una bajada donde no la hay. `chosen` es el número que ha
+ * elegido el cliente; null, que no ha elegido ninguno.
+ *
+ *   - Hasta MAX_BOXES cajas, lo de siempre: `boxCount` (lo elegido o las que tiene) y
+ *     `seenBoxCount`, las que enseña la pantalla. Sin `seenTotalBoxes`.
+ *   - Más de MAX_BOXES sin elegir número: nada de cajas. La petición es solo de frecuencia y
+ *     la ruta no toca las líneas.
+ *   - Más de MAX_BOXES eligiendo N (1..8, todas menos cajas): `boxCount` N, `seenBoxCount`
+ *     (el recortado, como siempre) y `seenTotalBoxes`, el total REAL que enseña la pantalla.
+ *     Es la señal explícita de la bajada: una pestaña de antes no la manda nunca, y sin ella
+ *     la ruta sigue leyendo `boxCount` 8 como el recorte, o sea solo frecuencia. Si el total
+ *     ya no es el vivo, la ruta responde 409 antes de escribir.
+ */
+export function planBoxFields(
+  sub: { boxCount: number; totalBoxes: number },
+  chosen: number | null,
+): { boxCount?: number; seenBoxCount?: number; seenTotalBoxes?: number } {
+  if (!exceedsMaxBoxes(sub)) return { boxCount: chosen ?? sub.boxCount, seenBoxCount: sub.boxCount };
+  if (chosen === null) return {};
+  return { boxCount: chosen, seenBoxCount: sub.boxCount, seenTotalBoxes: sub.totalBoxes };
 }
 
 /** One flavor's share of the shipment. `boxes` is always >= 1 after normalizeMix. */

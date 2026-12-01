@@ -7,6 +7,7 @@ import { classifyLineState, isRemoveAllItemsRejection, LINE_REPAIR_TTL_MS, sealB
 import { processRepairIntent, waitUntilSeal, type RepairIntentRow } from "@/lib/line-repair-runner";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { extendRequestDeadline, requestDeadlineLeft, runWithoutRequestDeadline } from "@/lib/http-timeout";
+import { compositionOutOfRange, screenSawLiveBoxes, targetCompositionFor } from "@/lib/plan-boxes";
 import { acquirePlanLock } from "@/lib/plan-lock";
 import { alertSlackError, alertSlackErrorAwaited, alertSlackNoticeAwaited } from "@/lib/alert";
 import {
@@ -36,7 +37,6 @@ import {
   planPreservingCharge,
   planTargetLines,
   priceToCents,
-  resplitOnBoxChange,
   sameComposition,
   shapeFor,
   type SubscriptionLine,
@@ -74,10 +74,9 @@ import type { Frequency, Subscription } from "@/lib/types";
 // `writeReanchorIntent` y `VALID_FREQUENCIES` viven en `@/lib/frequency-core` desde el
 // 2026-09-21, compartidos con la entrada máquina a máquina de frecuencia.
 
-/** El tope de cajas, y el recorte de getBoxCount, hasta el 1-dic-2026 (desde entonces
- *  MAX_BOXES = 8). Solo sirve para reconocer una pestaña cargada antes del cambio, que
- *  enseña 6 cajas a una sub de 7-8: ver «LAS CAJAS QUE VIO LA PANTALLA». */
-const BOX_CLAMP_BEFORE_2026_12 = 6;
+// Qué cajas pide de verdad la petición (la pantalla desfasada, el espejo de las subs de más
+// de 8 y su bajada, y el fuera de rango) vive en `@/lib/plan-boxes` desde el 1-dic-2026:
+// puro, para que los tests lo ejerciten sin Seal. `BOX_CLAMP_BEFORE_2026_12` se fue con él.
 
 /**
  * Núcleo del cambio de plan de una suscripción: número de cajas, frecuencia, sabor y mezcla.
@@ -140,6 +139,15 @@ export type PlanChangeBody = {
    * ids. Ver «LAS CAJAS QUE VIO LA PANTALLA» en changePlan.
    */
   seenBoxCount?: number;
+  /**
+   * El total REAL de cajas que enseñaba la pantalla (`subscription.totalBoxes`, 1-dic-2026).
+   * Solo lo mandan las pantallas nuevas cuando una sub de MÁS de MAX_BOXES cajas pide bajar a
+   * `boxCount` N (1..8). Es la señal explícita de esa bajada: sin él, `boxCount` 8 sobre una
+   * sub de 12 es el recorte que enseñaba una pestaña de antes, o sea solo frecuencia, como
+   * hasta hoy. Si no es el total vivo, 409 `subscription_changed` antes de escribir. Ver
+   * `@/lib/plan-boxes`.
+   */
+  seenTotalBoxes?: number;
   /**
    * The customer's current next-ship date (ISO), sent by the FE so we can
    * re-anchor it after Seal regenerates billing_attempts. Without this, a
@@ -602,23 +610,34 @@ export async function changePlan(
   //   - Con él, si no son las cajas vivas (ni su recorte), la pantalla está desfasada: un
   //     cambio de cantidad hecho en sitio por otro (soporte, el bot) conserva los ids de
   //     línea y `expectedLineIds` no lo ve.
+  //   - Con `seenTotalBoxes` (la bajada de una sub de más de 8, también del 1-dic-2026), tiene
+  //     que ser el total vivo exacto: el recorte no distingue 12 de 9 o de 24. Y si lo es,
+  //     `screenSawRealTotal` es la señal de que `boxCount` es una bajada de verdad y no el
+  //     recorte de una pestaña que solo cambia la frecuencia (ver `@/lib/plan-boxes`).
   // Solo cuando la petición trae cajas o mezcla: un cambio de solo frecuencia sin ellas, o
   // de `flavor` (que coge las cajas vivas), no depende de lo que enseñaba la pantalla.
+  let screenSawRealTotal = false;
   if ((body.boxCount !== undefined || requestedMix !== null) && currentLines.length > 0) {
     const liveBoxes = mixBoxCount(currentComposition);
-    const seen = body.seenBoxCount;
-    const staleOldTab =
-      seen === undefined || seen === null
-        ? liveBoxes > BOX_CLAMP_BEFORE_2026_12 && liveBoxes <= MAX_BOXES
-        : !(Number(seen) === liveBoxes || Number(seen) === Math.min(liveBoxes, MAX_BOXES));
-    if (staleOldTab) {
-      log("seen-box-count-mismatch", { seen: seen ?? null, liveBoxes, boxCount: body.boxCount, requestedMix });
+    const screen = screenSawLiveBoxes(
+      { seenBoxCount: body.seenBoxCount, seenTotalBoxes: body.seenTotalBoxes },
+      liveBoxes,
+    );
+    if (screen.stale) {
+      log("seen-box-count-mismatch", {
+        seen: body.seenBoxCount ?? null,
+        seenTotal: body.seenTotalBoxes ?? null,
+        liveBoxes,
+        boxCount: body.boxCount,
+        requestedMix,
+      });
       throw new ApiHttpError(
         409,
         "subscription_changed",
         "The number of boxes on screen is not the subscription's; reload and try again",
       );
     }
+    screenSawRealTotal = screen.sawRealTotal;
   }
 
   // ───── NO SE TARIFICA SOBRE UNA ESCRITURA A MEDIAS (2-oct-2026) ─────
@@ -715,45 +734,23 @@ export async function changePlan(
     );
   }
 
-  const targetComposition: FlavorComposition[] = (() => {
-    if (requestedMix) return requestedMix;
-    if (body.flavor !== undefined) {
-      return [{ flavor: body.flavor, boxes: body.boxCount ?? currentBoxCount! }];
-    }
-    if (body.boxCount !== undefined) {
-      // GUARDA >MAX_BOXES CAJAS (aviso de Kiko, 23-ago-2026): getBoxCount clampa a
-      // MAX_BOXES (6 hasta el 1-dic-2026, 8 desde entonces) para la UI y la caché, así
-      // que PlanOverlay/SkipOverlay envían ese tope para las subs fuera de rango
-      // (13007758 = SL90×4 = 12 cajas, 12752359 = SL90×3 = 9, y una de 24). Un cambio
-      // de solo-frecuencia desde esa UI llegaría como boxCount=MAX_BOXES y le
-      // partiría el envío (y el cobro) con la verificación en verde.
-      // Si la composición real supera MAX_BOXES y el body pide exactamente el
-      // clamp que enseñaba la pantalla, se trata como "sin cambio de cajas"
-      // (composición intacta → el cortocircuito del espejo hace el diff noop). Pedir
-      // menos sigue siendo una reducción real y pasa por el camino normal, donde FUERA
-      // DE RANGO la para con un 409.
-      // El clamp que enseñaba la pantalla depende de cuándo se cargó (1-dic-2026): las
-      // pantallas nuevas mandan `seenBoxCount` y enseñan MAX_BOXES (8); una pestaña de
-      // antes del despliegue no lo manda y enseñaba el recorte viejo, 6. Para ella, 6
-      // sigue siendo "sin cambio de cajas", como hasta ahora, y a las de 9, 12 y 24 no
-      // se les rompe el cambio de solo frecuencia por tener una pestaña abierta.
-      const clampShown =
-        body.seenBoxCount === undefined || body.seenBoxCount === null ? BOX_CLAMP_BEFORE_2026_12 : MAX_BOXES;
-      if (mixBoxCount(currentComposition) > MAX_BOXES && body.boxCount === clampShown) {
-        return currentComposition;
-      }
-      // Box-count-only change. resplitOnBoxChange is identity for a single flavor and
-      // proportional (largest remainder, deterministic) for a mix, so a legacy client
-      // can move boxes without destroying the customer's split.
-      return currentComposition.length
-        ? resplitOnBoxChange(currentComposition, body.boxCount)
-        : [{ flavor: currentFlavor, boxes: body.boxCount }];
-    }
-    // Frequency-only change: keep the composition exactly as it is.
-    return currentComposition.length
-      ? currentComposition
-      : [{ flavor: currentFlavor, boxes: currentBoxCount! }];
-  })();
+  // La composición objetivo (`targetCompositionFor`, en `@/lib/plan-boxes` con sus tests).
+  // GUARDA >MAX_BOXES CAJAS (aviso de Kiko, 23-ago-2026): sobre una sub de 9, 12 o 24 cajas
+  // (13007758 = SL90×4, 12752359 = SL90×3, y una de 24), el `boxCount` que es el recorte que
+  // enseñaba la pantalla (8 desde el 1-dic-2026; 6 en una pestaña de antes, sin
+  // `seenBoxCount`) es un cambio de SOLO frecuencia: el espejo, sin tocar líneas. Salvo que
+  // la pantalla mandara el total real vivo (`screenSawRealTotal`): entonces es una bajada de
+  // verdad a ese número de cajas, que se tarifica a catálogo (1-dic-2026).
+  const targetComposition: FlavorComposition[] = targetCompositionFor(
+    {
+      requestedMix,
+      flavor: body.flavor,
+      boxCount: body.boxCount,
+      seenBoxCount: body.seenBoxCount,
+      sawRealTotal: screenSawRealTotal,
+    },
+    { composition: currentComposition, flavor: currentFlavor, boxCount: currentBoxCount },
+  );
 
   // ───── SABOR QUE AÚN NO SE OFRECE (29-oct-2026) ─────
   //
@@ -836,14 +833,31 @@ export async function changePlan(
   // composición cambia: el espejo no consulta la escalera, así que un cambio de solo
   // frecuencia sobre una de estas subs sigue pasando. Desde el 1-dic-2026 el tope es 8:
   // una sub de 7 u 8 cajas (dos PACK4 de la landing) ya no cae aquí, se tarifica.
+  // Y desde el mismo día pasa la BAJADA de una de más de 8 a 1..8 cajas pedida por una
+  // pantalla que enseñaba su total real vivo (`screenSawRealTotal`): es otro número de
+  // cajas, así que va a catálogo como cualquier cambio de cantidad. `boxCountUnchanged`
+  // (abajo) compara con las cajas REALES vivas, nunca con el recorte, así que 12 → 8 no
+  // puede leerse como «mismas cajas» y quedarse con el importe de 12. Lo demás sobre estas
+  // subs (cambiar de sabor con las mismas 9, 12 o 24, o una pantalla sin la señal) sigue
+  // siendo 409 antes de tarificar. Ver `compositionOutOfRange` en `@/lib/plan-boxes`.
   const liveBoxes = mixBoxCount(currentComposition);
-  if (compositionChanged && liveBoxes > MAX_BOXES) {
-    log("box-count-out-of-range", { liveBoxes, currentComposition, targetComposition });
+  if (
+    compositionOutOfRange({
+      compositionChanged,
+      liveBoxes,
+      targetBoxes: targetBoxCount,
+      sawRealTotal: screenSawRealTotal,
+    })
+  ) {
+    log("box-count-out-of-range", { liveBoxes, currentComposition, targetComposition, screenSawRealTotal });
     throw new ApiHttpError(
       409,
       "box_count_out_of_range",
       `This subscription holds ${liveBoxes} boxes, above the ${MAX_BOXES} the catalogue can price. Contact support.`,
     );
+  }
+  if (compositionChanged && liveBoxes > MAX_BOXES) {
+    log("box-count-down-from-over-max", { liveBoxes, targetBoxCount, currentComposition, targetComposition });
   }
 
   let tierTotalCents: number;
