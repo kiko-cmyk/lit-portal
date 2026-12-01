@@ -41,6 +41,7 @@ import { activeChargeNowWait } from "@/lib/charge-now-recent";
 import { flavorVisual } from "@/lib/flavor-visuals";
 import { formatEuro } from "@/lib/format-price";
 import { frequencyLabel } from "@/lib/frequency-label";
+import { exceedsMaxBoxes } from "@/lib/mix";
 import type {
   CustomerProfile,
   Frequency,
@@ -710,6 +711,16 @@ export default function HubPage() {
           subscription={sub}
           onClose={() => setShowFlavor(false)}
           onUpdated={handleFlavorUpdated}
+          // Solo con más de 8 cajas (1-dic-2026): su aviso lleva a «Tu plan» para bajar a 8 o
+          // menos. A una sub de 1 caja la pantalla también lo ofrecería, y eso sigue apagado.
+          onRequestPlanChange={
+            exceedsMaxBoxes(sub)
+              ? () => {
+                  setShowFlavor(false);
+                  setShowPlan(true);
+                }
+              : undefined
+          }
         />
       )}
       {showSkip && !isPaused && (

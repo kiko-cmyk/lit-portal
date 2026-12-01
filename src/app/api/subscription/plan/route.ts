@@ -10,7 +10,8 @@ import type { Subscription } from "@/lib/types";
  * PATCH /apps/portal/api/subscription/plan
  *
  * Body: { boxCount?: 1..8 (MAX_BOXES, 1..6 hasta el 1-dic-2026), frequency?: Frequency,
- *         mix?, flavor?, seenBoxCount?, … } (ver PlanChangeBody en @/lib/plan-core)
+ *         mix?, flavor?, seenBoxCount?, seenTotalBoxes? (la bajada de una sub de más de 8,
+ *         1-dic-2026), … } (ver PlanChangeBody en @/lib/plan-core y @/lib/plan-boxes)
  *
  * Rewrite 2026-05-14: mutates via Seal Merchant API using `add_items +
  * remove_items` (confirmed by Seal support as the only API path for swapping

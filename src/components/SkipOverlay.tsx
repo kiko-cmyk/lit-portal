@@ -6,7 +6,7 @@ import { api } from "@/lib/api-client";
 import { addCycle, spacedFromNext } from "@/lib/cadence";
 import { Lp2Sheet, SheetDoneMark, SheetTitle } from "@/components/Lp2Sheet";
 import { T, useLang } from "@/lib/i18n";
-import { exceedsMaxBoxes } from "@/lib/mix";
+import { exceedsMaxBoxes, planBoxFields } from "@/lib/mix";
 import { BOX_OPTIONS, FREQUENCIES, longerFrequencies } from "@/lib/plan-options";
 import type {
   Frequency,
@@ -73,15 +73,12 @@ export function SkipOverlay({
   const locale = t({ en: "en-US", es: "es-ES" });
 
   const longer = longerFrequencies(subscription.frequency);
-  // Más de MAX_BOXES cajas (9, 12 o 24): la ruta de plan solo les acepta la frecuencia, así
-  // que aquí no se les ofrece bajar de cajas, que acabaría en un 409 (1-dic-2026). Espaciar y
-  // saltar, igual que a todos.
+  // Más de MAX_BOXES cajas (9, 12 o 24), 1-dic-2026: también se les ofrece bajar de cajas, de
+  // 1 a 8 (todas son menos), sin ninguna marcada al abrir. Ver `boxOptions` y planBoxFields.
   const overMax = exceedsMaxBoxes(subscription);
   // Within 24h of the next charge a plan change is blocked (cutoff_passed), so
   // the spacing offer can't move the imminent order — only skipping is possible.
-  // Con más de 8 cajas y ya en la frecuencia más larga tampoco queda nada que ofrecer (no hay
-  // selector de cajas): directos a confirmar, sin una oferta vacía por medio.
-  const offerAvailable = !subscription.withinCutoff && !(overMax && longer.length === 0);
+  const offerAvailable = !subscription.withinCutoff;
 
   const [step, setStep] = useState<Step>("reason");
   const [reason, setReason] = useState<SkipReason | null>(null);
@@ -92,9 +89,10 @@ export function SkipOverlay({
   const [adjustedDate, setAdjustedDate] = useState<string | null>(null);
 
   // Offer state. Frequency pre-selects the next longer option so the customer
-  // immediately sees the "spaced out" alternative; box count starts unchanged.
+  // immediately sees the "spaced out" alternative; box count starts unchanged
+  // (con más de 8 cajas, null: ningún número marcado, porque el suyo no está en la lista).
   const [offerFreq, setOfferFreq] = useState<Frequency>(longer[0] ?? subscription.frequency);
-  const [offerBoxes, setOfferBoxes] = useState<number>(subscription.boxCount);
+  const [offerBoxes, setOfferBoxes] = useState<number | null>(overMax ? null : subscription.boxCount);
   const [pricing, setPricing] = useState<PricingWithCompare | null>(null);
 
   const dryRun =
@@ -111,7 +109,8 @@ export function SkipOverlay({
         properties: {
           sealSubscriptionId: subscription.sealSubscriptionId,
           currentFrequency: subscription.frequency,
-          currentBoxCount: subscription.boxCount,
+          // Las reales (1-dic-2026): con 1..8 el mismo número de siempre.
+          currentBoxCount: subscription.totalBoxes,
         },
       }),
     }).catch(() => undefined);
@@ -129,8 +128,15 @@ export function SkipOverlay({
   const offerNewShip = currentShip ? spacedFromNext(currentShip, subscription.frequency, offerFreq) : null;
 
   const freqChanged = offerFreq !== subscription.frequency;
-  const boxesChanged = offerBoxes !== subscription.boxCount;
+  // Contra las cajas REALES: a una sub de 12, elegir 8 es cambiar de cajas.
+  const boxesChanged = offerBoxes !== null && offerBoxes !== subscription.totalBoxes;
   const hasOfferChange = freqChanged || boxesChanged;
+  // Lo que paga HOY sale del CONTRATO, no del catálogo: un trimestral legacy paga
+  // 67,93 y el catálogo ya dice 85,05 (escalera web) — el delta se falseaba en las
+  // dos direcciones (aviso de Kiko, 23-ago-2026).
+  const realCurrent = subscription.chargeTotalCents
+    ? subscription.chargeTotalCents / 100
+    : null;
 
   const freqOptions: Frequency[] = [subscription.frequency, ...longer];
   // Solo tramos que NO suban de cajas. Esta pantalla es retención: se entra a saltar un
@@ -143,44 +149,39 @@ export function SkipOverlay({
   // ofrecerle 3 a quien tiene 4 en una pantalla que promete aligerar el gasto es
   // ofrecerle perder una caja a cambio de nada. Sin precios cargados todavía no se
   // filtra: mejor enseñar el tramo que esconderlo por una carrera de carga.
-  // Con más de 8 cajas, ninguno: el selector no se pinta y `offerBoxes` se queda en el
-  // `boxCount` recortado, que el servidor lee como «sin cambio de cajas» (1-dic-2026).
-  const boxOptions = overMax ? [] : BOX_OPTIONS.filter((n) => {
-    if (n > subscription.boxCount) return false;
-    if (n === subscription.boxCount || !pricing) return true;
-    const p = pricing.perBox[n - 1];
-    const actual = pricing.perBox[subscription.boxCount - 1];
-    if (p === undefined || actual === undefined) return true;
-    return p < actual - 0.004;
-  });
-  const newPrice = pricing ? pricing.perBox[offerBoxes - 1] ?? null : null;
-  // Lo que paga HOY sale del CONTRATO, no del catálogo: un trimestral legacy paga
-  // 67,93 y el catálogo ya dice 85,05 (escalera web) — el delta se falseaba en las
-  // dos direcciones (aviso de Kiko, 23-ago-2026).
-  const realCurrent = subscription.chargeTotalCents
-    ? subscription.chargeTotalCents / 100
-    : null;
+  // Con más de 8 cajas (1-dic-2026), de 1 a 8: todas son menos cajas. Y el precio se compara
+  // con lo que PAGA (el contrato), porque su tramo no está en el catálogo.
+  const boxOptions = overMax
+    ? BOX_OPTIONS.filter((n) => {
+        if (!pricing || realCurrent === null) return true;
+        const p = pricing.perBox[n - 1];
+        return p === undefined || p < realCurrent - 0.004;
+      })
+    : BOX_OPTIONS.filter((n) => {
+        if (n > subscription.boxCount) return false;
+        if (n === subscription.boxCount || !pricing) return true;
+        const p = pricing.perBox[n - 1];
+        const actual = pricing.perBox[subscription.boxCount - 1];
+        if (p === undefined || actual === undefined) return true;
+        return p < actual - 0.004;
+      });
+  const newPrice = pricing && offerBoxes !== null ? pricing.perBox[offerBoxes - 1] ?? null : null;
   const currentPrice =
-    realCurrent ?? (pricing ? pricing.perBox[subscription.boxCount - 1] ?? null : null);
+    realCurrent ?? (pricing ? pricing.perBox[subscription.totalBoxes - 1] ?? null : null);
   const displayPrice = !boxesChanged && realCurrent !== null ? realCurrent : newPrice;
   const atCatalog =
     displayPrice !== null && newPrice !== null && Math.abs(displayPrice - newPrice) < 0.005;
 
   const freqLabel = (f: Frequency) =>
     (FREQUENCIES.find((x) => x.value === f)?.[t({ en: "en", es: "es" }) as "en" | "es"] ?? f)
-      .replace(/^Every /, "")
+      // «Cada» también: la línea «Ahora:» ya lo pone, y en español salía «cada cada 1 mes» (1-dic-2026).
+      .replace(/^(Every|Cada) /i, "")
       .toLowerCase();
 
   const fmt = (d: Date) => d.toLocaleDateString(locale, DATE_OPTS);
 
   // Offer copy tailored to the reason the customer gave.
   const offerCopy = (() => {
-    // Con más de 8 cajas no hay «menos cajas» que ofrecer desde aquí: solo espaciar.
-    if (overMax && (reason === "too_much_product" || reason === "budget")) {
-      return reason === "budget"
-        ? { en: "Lighten the cost: more time between orders.", es: "Aligera el gasto: más tiempo entre pedidos." }
-        : { en: "You've got too much. Space it out.", es: "Te sobra producto. Espácialo." };
-    }
     switch (reason) {
       case "too_much_product":
         return {
@@ -229,11 +230,11 @@ export function SkipOverlay({
       const updated = await api<Subscription>("/api/subscription/plan", {
         method: "PATCH",
         body: JSON.stringify({
-          boxCount: offerBoxes,
+          // `boxCount` y las cajas que enseña esta pantalla: sin ellas el servidor no distingue
+          // este ajuste de una pestaña de antes del tope de 8 cajas (1-dic-2026). Con más de 8:
+          // nada de cajas si no ha elegido número, o la bajada con su señal. Ver planBoxFields.
+          ...planBoxFields(subscription, offerBoxes),
           frequency: offerFreq,
-          // Las cajas que enseña esta pantalla: sin ellas el servidor no distingue este ajuste
-          // de una pestaña de antes del tope de 8 cajas (1-dic-2026). Ver PlanOverlay.
-          seenBoxCount: subscription.boxCount,
           sealSubscriptionId: subscription.sealSubscriptionId,
           mainItemId: subscription.mainItemId,
           currentVariantId: subscription.currentVariantId,
@@ -266,8 +267,9 @@ export function SkipOverlay({
             reason,
             fromFrequency: subscription.frequency,
             toFrequency: offerFreq,
-            fromBoxCount: subscription.boxCount,
-            toBoxCount: offerBoxes,
+            // Las reales (1-dic-2026): una bajada de 12 a 8 no puede salir como «de 8 a 8».
+            fromBoxCount: subscription.totalBoxes,
+            toBoxCount: offerBoxes ?? subscription.totalBoxes,
             newNextShipDate: updated.nextShipDate,
           },
         }),
@@ -535,7 +537,8 @@ export function SkipOverlay({
                   <button
                     key={n}
                     type="button"
-                    onClick={() => setOfferBoxes(n)}
+                    // Con más de 8 cajas, volver a pulsar el elegido lo desmarca (sin número).
+                    onClick={() => setOfferBoxes(overMax && offerBoxes === n ? null : n)}
                     aria-pressed={offerBoxes === n}
                     className={`lp2-option py-3 text-[18px] ${offerBoxes === n ? "is-on" : ""}`}
                   >
@@ -574,7 +577,7 @@ export function SkipOverlay({
                   <T en="PACK 3+1 · 1 free box." es="PACK 3+1 · 1 caja gratis." />
                 </div>
               )}
-              {offerBoxes >= 5 && offerBoxes < 8 && atCatalog && (
+              {offerBoxes !== null && offerBoxes >= 5 && offerBoxes < 8 && atCatalog && (
                 <div className="mt-1 text-[12px] text-[#5E6168]">
                   <T
                     en="Includes the 3+1 pack (1 free box)."

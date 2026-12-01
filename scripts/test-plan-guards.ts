@@ -117,6 +117,11 @@ console.log("\n── tope de 8 cajas ──\n");
 const flavorOverlay = code(read("src/components/FlavorOverlay.tsx"));
 const planOptions = code(read("src/lib/plan-options.ts"));
 const pricingCore = code(read("src/lib/pricing-core.ts"));
+// Las decisiones de cajas de la ruta viven aquí desde el 1-dic-2026 (puras, con sus tests de
+// comportamiento en test-total-boxes.ts). Este fichero comprueba que la ruta las LLAMA, en su
+// sitio: antes de tarificar y antes de la primera escritura en Seal.
+const planBoxes = code(read("src/lib/plan-boxes.ts"));
+const mixSrc = code(read("src/lib/mix.ts"));
 const firstSealWrite = Math.min(
   ...["seal.addItems(", "seal.editItems(", "seal.removeItems(", "seal.editSubscription("]
     .map((c) => plan.indexOf(c))
@@ -134,23 +139,48 @@ check(
   "pestaña de antes del tope de 8: sin seenBoxCount, una sub de 7-8 cajas con cajas o mezcla → 409 antes de tarificar y de escribir",
   seenGuardAt > 0 &&
     /\(body\.boxCount !== undefined \|\| requestedMix !== null\) && currentLines\.length > 0/.test(plan) &&
-    /liveBoxes > BOX_CLAMP_BEFORE_2026_12 && liveBoxes <= MAX_BOXES/.test(plan) &&
-    /const BOX_CLAMP_BEFORE_2026_12 = 6;/.test(plan) &&
+    /screenSawLiveBoxes\(\s*\{ seenBoxCount: body\.seenBoxCount, seenTotalBoxes: body\.seenTotalBoxes \},\s*liveBoxes,?\s*\)/.test(plan) &&
+    /if \(screen\.stale\) \{/.test(plan) &&
+    /liveBoxes > BOX_CLAMP_BEFORE_2026_12 && liveBoxes <= MAX_BOXES/.test(planBoxes) &&
+    /export const BOX_CLAMP_BEFORE_2026_12 = 6;/.test(planBoxes) &&
     plan.indexOf('"subscription_changed"', seenGuardAt) > seenGuardAt &&
     seenGuardAt < pricingRead && seenGuardAt < firstSealWrite,
   "Una pestaña cargada antes del despliegue enseña 6 a la #4837 (8 cajas) y manda 6 en un cambio de solo frecuencia: sin esto, se le bajaría a 6 cajas.",
 );
-const outOfRangeAt = plan.indexOf('"box_count_out_of_range"');
 check(
-  "más de MAX_BOXES cajas vivas (9, 12, 24): un cambio de composición sigue siendo 409 antes de tarificar",
-  /if \(compositionChanged && liveBoxes > MAX_BOXES\) \{/.test(plan) && outOfRangeAt > 0 && outOfRangeAt < pricingRead && outOfRangeAt < firstSealWrite,
-  "Sin esto la escalera lanza (500) o el camino `mix` les parte el envío.",
+  "la bajada de más de 8 trae el total real y, si no es el vivo, 409 antes de tarificar y de escribir",
+  /const staleTotal = sentTotal && Number\(total\) !== liveBoxes;/.test(planBoxes) &&
+    /return \{ stale, sawRealTotal: sentTotal && !stale \};/.test(planBoxes) &&
+    /screenSawRealTotal = screen\.sawRealTotal;/.test(plan),
+  "El recorte (8) no distingue 12 de 9 o de 24: sin comparar el total, una pantalla de antes de un cambio de soporte bajaría una sub que ya no es la que vio.",
+);
+const outOfRangeAt = plan.indexOf('"box_count_out_of_range"');
+const outOfRangeGuardAt = plan.search(/if \(\s*compositionOutOfRange\(\{/);
+check(
+  "más de MAX_BOXES cajas vivas (9, 12, 24): un cambio de composición sigue siendo 409 antes de tarificar, salvo la bajada a 1..8 con el total real",
+  outOfRangeGuardAt > 0 &&
+    outOfRangeAt > outOfRangeGuardAt &&
+    outOfRangeAt < pricingRead &&
+    outOfRangeAt < firstSealWrite &&
+    /targetBoxes: targetBoxCount,\s*sawRealTotal: screenSawRealTotal,/.test(plan) &&
+    /if \(!change\.compositionChanged \|\| change\.liveBoxes <= MAX_BOXES\) return false;/.test(planBoxes) &&
+    /change\.sawRealTotal &&[\s\S]{0,160}?change\.targetBoxes <= MAX_BOXES &&\s*change\.targetBoxes < change\.liveBoxes/.test(planBoxes),
+  "Sin esto la escalera lanza (500), el camino `mix` les parte el envío, o un cambio de sabor con las mismas 12 cajas se tarifica como si fueran 8.",
 );
 check(
-  "y un cambio de solo frecuencia desde la pantalla recortada no les toca las cajas (8 en las pantallas nuevas, 6 en una pestaña de antes)",
-  /const clampShown =\s*body\.seenBoxCount === undefined \|\| body\.seenBoxCount === null \? BOX_CLAMP_BEFORE_2026_12 : MAX_BOXES;/.test(plan) &&
-    /if \(mixBoxCount\(currentComposition\) > MAX_BOXES && body\.boxCount === clampShown\) \{\s*return currentComposition;/.test(plan),
+  "y un cambio de solo frecuencia desde la pantalla recortada no les toca las cajas (8 en las pantallas nuevas, 6 en una pestaña de antes), salvo que la pantalla mandara el total real",
+  /targetCompositionFor\(/.test(plan) &&
+    /sawRealTotal: screenSawRealTotal,/.test(plan) &&
+    /const clampShown =\s*intent\.seenBoxCount === undefined \|\| intent\.seenBoxCount === null \? BOX_CLAMP_BEFORE_2026_12 : MAX_BOXES;/.test(planBoxes) &&
+    /if \(mixBoxCount\(live\.composition\) > MAX_BOXES && intent\.boxCount === clampShown && !intent\.sawRealTotal\) \{\s*return live\.composition;/.test(planBoxes),
   "La pantalla enseña el recorte a una sub de 9, 12 o 24 y manda ese número al cambiar solo la frecuencia: 8 la nueva, 6 una pestaña de antes del despliegue.",
+);
+check(
+  "«mismas cajas = mismo precio» compara con las cajas REALES vivas, nunca con el recorte",
+  /const boxCountUnchanged = currentLines\.length > 0 && targetBoxCount === mixBoxCount\(currentComposition\);/.test(plan) &&
+    /const liveBoxCount = mixBoxCount\(currentComposition\);/.test(plan) &&
+    !/getBoxCount\(/.test(plan),
+  "Con el recorte, 12 → 8 se leería como «mismas cajas» y se quedaría con 271,72€ por 8 cajas.",
 );
 check(
   "la respuesta sintética lleva la mezcla de cada pack (dos packs no salen como «4× Lemon · 4× Lemon»)",
@@ -159,10 +189,10 @@ check(
   "Es lo que ve el cliente hasta que el panel relee, y lo que usa la siguiente edición si la abre antes.",
 );
 for (const [name, src, re] of [
-  ["PlanOverlay", planOverlay, /seenBoxCount: subscription\.boxCount,/],
-  ["SkipOverlay", skip, /seenBoxCount: subscription\.boxCount,/],
+  ["PlanOverlay", planOverlay, /\.\.\.planBoxFields\(subscription, boxCount\),/],
+  ["SkipOverlay", skip, /\.\.\.planBoxFields\(subscription, offerBoxes\),/],
   ["FlavorOverlay", flavorOverlay, /seenBoxCount: subscription\.boxCount,/],
-  ["CancelTakeover (menos cajas)", cancel, /boxCount: offerBoxes,[\s\S]{0,200}?seenBoxCount: boxCount,/],
+  ["CancelTakeover (menos cajas)", cancel, /\.\.\.planBoxFields\(\{ boxCount, totalBoxes: realBoxes \}, offerBoxes\),/],
   ["CancelTakeover (mitad y mitad)", cancel, /mix: halfAndHalf,[\s\S]{0,400}?seenBoxCount: subscription\?\.boxCount,/],
 ] as const) {
   check(
@@ -171,6 +201,31 @@ for (const [name, src, re] of [
     "Sin él, la ruta trata la petición como de una pestaña de antes del tope de 8 y la rechaza en las subs de 7-8 cajas.",
   );
 }
+check(
+  "planBoxFields: hasta 8, `boxCount` y `seenBoxCount` como siempre; con más de 8, nada sin número y la señal con él",
+  /if \(!exceedsMaxBoxes\(sub\)\) return \{ boxCount: chosen \?\? sub\.boxCount, seenBoxCount: sub\.boxCount \};/.test(mixSrc) &&
+    /if \(chosen === null\) return \{\};/.test(mixSrc) &&
+    /return \{ boxCount: chosen, seenBoxCount: sub\.boxCount, seenTotalBoxes: sub\.totalBoxes \};/.test(mixSrc),
+  "Mandar `boxCount` 8 con el total real cuando el cliente no ha elegido número sería bajarle de 12 a 8 al cambiar solo la frecuencia.",
+);
+for (const [name, src, re] of [
+  ["PlanOverlay", planOverlay, /useState<number \| null>\(overMax \? null : subscription\.boxCount\)/],
+  ["SkipOverlay", skip, /useState<number \| null>\(overMax \? null : subscription\.boxCount\)/],
+] as const) {
+  check(
+    `${name}: con más de 8 cajas sale sin ningún número marcado`,
+    re.test(src),
+    "Con el recorte (8) marcado de partida, cambiar solo la frecuencia parecería elegir 8.",
+  );
+}
+check(
+  "las pantallas cuentan la bajada contra las cajas REALES (12 → 8 es cambio)",
+  /const boxesChanged = boxCount !== null && boxCount !== currentBoxes;/.test(planOverlay) &&
+    /const boxesChanged = offerBoxes !== null && offerBoxes !== subscription\.totalBoxes;/.test(skip) &&
+    /disabled=\{busy \|\| offerBoxes === realBoxes\}/.test(cancel) &&
+    /n < realBoxes &&/.test(cancel),
+  "Contra el `boxCount` recortado, elegir 8 en una sub de 12 sale como «sin cambio»: el botón no se activa y «menos cajas» deja fuera el 8.",
+);
 check(
   "las opciones de cajas de la pantalla salen de MAX_BOXES",
   /BOX_OPTIONS: readonly number\[\] = Array\.from\(\{ length: MAX_BOXES \}/.test(planOptions),

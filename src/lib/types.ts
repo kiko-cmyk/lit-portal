@@ -99,8 +99,10 @@ export interface Subscription {
    * Las cajas por envío REALES: la misma suma, sin el recorte (1-dic-2026). Es lo que se le
    * ENSEÑA al cliente. Con 1..8 cajas coincide con `boxCount`; por encima (SL90 ×3 = 9,
    * SL90 ×4 = 12, PACK4-4P ×6 = 24, compradas así en el checkout) `boxCount` dice 8 y esto
-   * dice las suyas. No vuelve nunca al servidor. Obligatorio, como `offerableFlavors`, para
-   * que tsc encuentre a todos los que construyen este tipo. Ver boxCountsFromTotal (mix.ts).
+   * dice las suyas. Solo vuelve al servidor como `seenTotalBoxes`, la señal de que una de
+   * esas subs pide bajar a 1..8 cajas (planBoxFields, mix.ts). Obligatorio, como
+   * `offerableFlavors`, para que tsc encuentre a todos los que construyen este tipo. Ver
+   * boxCountsFromTotal (mix.ts).
    */
   totalBoxes: number;
   /**

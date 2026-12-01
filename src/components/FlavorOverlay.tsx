@@ -46,7 +46,12 @@ export function FlavorOverlay({
   subscription,
   onClose,
   onUpdated,
-  /** Opens the plan overlay — offered when the customer has 1 box and mixing needs 2. */
+  /**
+   * Abre «Tu plan» (PlanOverlay). Con más de 8 cajas lleva ahí el aviso de que para elegir
+   * sabores hay que bajar a 8 o menos (1-dic-2026). Con 1 caja también se ofrecería (mezclar
+   * necesita 2), pero las páginas solo lo pasan a las de más de 8: ese bloque sigue apagado
+   * como lo ha estado desde que existe.
+   */
   onRequestPlanChange,
 }: {
   subscription: Subscription;
@@ -80,10 +85,11 @@ export function FlavorOverlay({
   const [pricing, setPricing] = useState<PricingResponse | null>(null);
   const t = useLang();
 
-  // Más de MAX_BOXES cajas (9, 12 o 24): la ruta de plan no les cambia los sabores (409
-  // `box_count_out_of_range`, sea un sabor o una mezcla), y esta pantalla les ofrecía elegir
-  // para acabar en un error sobre el precio (1-dic-2026). Se enseña lo que lleva su plan, con
-  // sus cajas reales, y que nos escriban. `boxCount` (el recortado) no se usa para nada aquí.
+  // Más de MAX_BOXES cajas (9, 12 o 24): elegir sabores con las mismas cajas no se puede
+  // tarificar (la escalera llega a 8), así que la ruta lo rechaza con un 409, sea un sabor o
+  // una mezcla, y esta pantalla no ofrece elegir. Se enseña lo que lleva su plan, con sus
+  // cajas reales, y que para elegir sabores tiene que bajar a 8 o menos, cosa que desde el
+  // 1-dic-2026 puede hacer en «Tu plan». `boxCount` (el recortado) no se usa para nada aquí.
   const overMax = exceedsMaxBoxes(subscription);
   // «12 cajas de Salty Lemon» con un sabor; «12 cajas: 8× Lemon · 4× Watermelon» con mezcla.
   const planContents = (() => {
@@ -348,7 +354,8 @@ export function FlavorOverlay({
             </button>
           </>
         ) : planContents ? (
-          // Más de 8 cajas: sin selección de sabores, que acabaría en error (1-dic-2026).
+          // Más de 8 cajas: sin selección de sabores, que no se puede tarificar con sus cajas.
+          // El camino es bajar a 8 o menos en «Tu plan», y el botón lleva ahí (1-dic-2026).
           <>
             <div className="lp2-eyebrow">
               <T en="Change subscription" es="Cambiar suscripción" />
@@ -356,17 +363,28 @@ export function FlavorOverlay({
             <SheetTitle thin={t({ en: "Your", es: "Tu" })} bold={t({ en: "flavor", es: "sabor" })} />
             <p className="lp2-text mt-3">
               <T
-                en={`Your plan has ${subscription.totalBoxes} boxes${planContents.en}. To change the flavors of a plan with more than ${MAX_BOXES} boxes, write to us and we'll do it for you.`}
-                es={`Tu plan lleva ${subscription.totalBoxes} cajas${planContents.es}. Para cambiar los sabores de un plan de más de ${MAX_BOXES} cajas, escríbenos y lo hacemos nosotros.`}
+                en={`Your plan has ${subscription.totalBoxes} boxes${planContents.en}. To choose flavors, your plan needs ${MAX_BOXES} boxes or fewer: you can change it in “Your plan”.`}
+                es={`Tu plan lleva ${subscription.totalBoxes} cajas${planContents.es}. Para elegir sabores, tu plan tiene que tener ${MAX_BOXES} cajas o menos: puedes cambiarlo en “Tu plan”.`}
               />
             </p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="lp2-cta lp2-cta--still mt-7"
-            >
-              <T en="Back to LIT" es="Volver a LIT" />
-            </button>
+            {onRequestPlanChange ? (
+              <>
+                <button type="button" onClick={onRequestPlanChange} className="lp2-cta mt-7">
+                  <T en="Change my plan" es="Cambiar mi plan" />
+                </button>
+                <button type="button" onClick={onClose} className="lp2-link mt-4">
+                  <T en="Cancel" es="Cancelar" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="lp2-cta lp2-cta--still mt-7"
+              >
+                <T en="Back to LIT" es="Volver a LIT" />
+              </button>
+            )}
           </>
         ) : (
           <>
