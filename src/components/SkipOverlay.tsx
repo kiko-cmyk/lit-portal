@@ -216,6 +216,9 @@ export function SkipOverlay({
         body: JSON.stringify({
           boxCount: offerBoxes,
           frequency: offerFreq,
+          // Las cajas que enseña esta pantalla: sin ellas el servidor no distingue este ajuste
+          // de una pestaña de antes del tope de 8 cajas (1-dic-2026). Ver PlanOverlay.
+          seenBoxCount: subscription.boxCount,
           sealSubscriptionId: subscription.sealSubscriptionId,
           mainItemId: subscription.mainItemId,
           currentVariantId: subscription.currentVariantId,
@@ -509,7 +512,9 @@ export function SkipOverlay({
               <div className="lp2-eyebrow mb-2">
                 <T en="Boxes per shipment" es="Cajas por envío" />
               </div>
-              <div className="grid grid-cols-6 gap-2">
+              {/* Hasta 6 opciones en una fila, como siempre; con 7-8 (subs de 8 cajas, desde el
+                  1-dic-2026) dos filas de 4 para no encoger los botones en el móvil. */}
+              <div className={`grid ${boxOptions.length > 6 ? "grid-cols-4" : "grid-cols-6"} gap-2`}>
                 {boxOptions.map((n) => (
                   <button
                     key={n}
@@ -540,11 +545,11 @@ export function SkipOverlay({
               {/* Pack 3+1 (escalera web): recordatorio compacto — esto es retención,
                   una línea basta. Solo cuando lo mostrado es precio de catálogo:
                   a un legacy que paga menos no se le promete "gratis". */}
-              {offerBoxes === 3 && (boxesChanged || atCatalog) && (
+              {(offerBoxes === 3 || offerBoxes === 7) && (boxesChanged || atCatalog) && (
                 <div className="mt-1 text-[12px] text-[#5E6168]">
                   <T
-                    en="Add 1 more box and it's free: 4 boxes for the price of 3."
-                    es="Añade 1 caja más y te sale gratis: 4 cajas al precio de 3."
+                    en={`Add 1 more box and it's free: ${offerBoxes + 1} boxes for the price of ${offerBoxes}.`}
+                    es={`Añade 1 caja más y te sale gratis: ${offerBoxes + 1} cajas al precio de ${offerBoxes}.`}
                   />
                 </div>
               )}
@@ -553,11 +558,20 @@ export function SkipOverlay({
                   <T en="PACK 3+1 · 1 free box." es="PACK 3+1 · 1 caja gratis." />
                 </div>
               )}
-              {offerBoxes >= 5 && atCatalog && (
+              {offerBoxes >= 5 && offerBoxes < 8 && atCatalog && (
                 <div className="mt-1 text-[12px] text-[#5E6168]">
                   <T
                     en="Includes the 3+1 pack (1 free box)."
                     es="Incluye el pack 3+1 (1 caja gratis)."
+                  />
+                </div>
+              )}
+              {/* 8 cajas = dos packs 3+1 (1-dic-2026). */}
+              {offerBoxes === 8 && atCatalog && (
+                <div className="mt-1 text-[12px] text-[#5E6168]">
+                  <T
+                    en="Includes two 3+1 packs (2 free boxes)."
+                    es="Incluye 2 packs 3+1 (2 cajas gratis)."
                   />
                 </div>
               )}

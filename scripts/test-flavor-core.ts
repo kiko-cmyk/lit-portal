@@ -153,10 +153,62 @@ console.log("\n── qué composición pide el bot ──\n");
   );
 
   // La SL90×4 de 12 cajas (13007758) no está entre los fixtures: es la SL90 real con
-  // quantity 4, que es su forma.
+  // quantity 4, que es su forma. Y la SL90×3 de 9 (12752359), igual.
   const doce = getComposition(sub({ ...FX.SL90_LEGACY, items: FX.SL90_LEGACY.items.map((it) => ({ ...it, quantity: 4 })) }));
-  check("más de 6 cajas no pasa por el bot", codeOf(() => resolveFlavorTarget(doce, { flavor: W })) === "box_count_out_of_range", show(doce));
+  check("más de 8 cajas (12) no pasa por el bot", codeOf(() => resolveFlavorTarget(doce, { flavor: W })) === "box_count_out_of_range", show(doce));
+  const nueve = getComposition(sub({ ...FX.SL90_LEGACY, items: FX.SL90_LEGACY.items.map((it) => ({ ...it, quantity: 3 })) }));
+  check("9 cajas tampoco (el tope es 8)", codeOf(() => resolveFlavorTarget(nueve, { flavor: W })) === "box_count_out_of_range", show(nueve));
   check("sin composición legible no se adivina", codeOf(() => resolveFlavorTarget([], { flavor: W })) === "box_count_unknown");
+}
+
+console.log("\n── 8 cajas de la landing (1-dic-2026) ──\n");
+{
+  // La forma que crea la landing: dos líneas PACK4 de mezclas distintas, o una ×2. Mismo
+  // formato de item que los fixtures reales de arriba.
+  const pack = (id: number, variant_id: string, sku: string, quantity = 1) => ({
+    id, variant_id, product_id: "16386839445853", quantity, price: "85.05",
+    title: `LIT Hydration Pack: 4 Cajas - ${sku}`, variant_sku: sku, is_one_time_item: 0, selling_plan_id: "691259834717",
+  });
+  const DOS_PACKS = sub({ id: 3, status: "ACTIVE", delivery_interval: "1 month", items: [
+    pack(1, "65636234690909", "PACK4-2L2W"), pack(2, "65753051627869", "PACK4-3W1P"),
+  ] });
+  const POR_DOS = sub({ id: 4, status: "ACTIVE", delivery_interval: "1 month", items: [pack(3, "65636234625373", "PACK4-4L", 2)] });
+
+  const dos = getComposition(DOS_PACKS);
+  check("PACK4-2L2W + PACK4-3W1P se lee como 5W+2L+1P", show(dos) === "5W+2L+1P", show(dos));
+  check("y cobra 170,10, el tramo de 8", getChargeTotalCents(DOS_PACKS) === 17010);
+  const m = mapToSubscription(DOS_PACKS, "1");
+  check("la pantalla enseña 8 cajas (antes, 6 recortadas)", m.boxCount === 8, String(m.boxCount));
+  const porDos = getComposition(POR_DOS);
+  check("PACK4-4L ×2 se lee como 8L", show(porDos) === "8L", show(porDos));
+  check("y la pantalla enseña 8 cajas", mapToSubscription(POR_DOS, "1").boxCount === 8);
+
+  // El bot SÍ las cambia de sabor (antes: box_count_out_of_range).
+  const aW = resolveFlavorTarget(dos, { flavor: W });
+  check("dos packs → todo sandía: 8W como `mix` (es una mezcla)", show(aW.target) === "8W" && "mix" in aW.intent);
+  const aMix = resolveFlavorTarget(dos, { mix: [{ flavor: L, boxes: 4 }, { flavor: P, boxes: 4 }] });
+  check("dos packs → 4L+4P: vale, son las mismas 8", show(aMix.target) === "4L+4P" && aMix.changed);
+  check(
+    "dos packs → una mezcla de 7 cambiaría las cajas",
+    codeOf(() => resolveFlavorTarget(dos, { mix: [{ flavor: L, boxes: 4 }, { flavor: P, boxes: 3 }] })) === "box_count_change_not_allowed",
+  );
+  const pW = resolveFlavorTarget(porDos, { flavor: W });
+  check("PACK4-4L ×2 → sandía: 8W como `flavor` (un solo sabor)", show(pW.target) === "8W" && "flavor" in pW.intent);
+
+  // Mismas cajas = mismo precio: al catálogo, el catálogo de 8 ya es su importe; con un
+  // contrato distinto, se conserva.
+  check("8 cajas → 8W al catálogo: 170,10, lo mismo que paga", planTargetLines([{ flavor: W, boxes: 8 }], LADDER).totalCents === 17010);
+  const conservado = planPreservingCharge([{ flavor: W, boxes: 8 }], LADDER, 15310);
+  check("8 cajas a 153,10 → 8W: conserva 153,10", conservado?.totalCents === 15310, String(conservado?.totalCents));
+
+  // Escritura a medias sobre una de 8: el add de los packs nuevos sin el remove de los
+  // viejos son 16 cajas, y el bot no dice «hecho».
+  const half = sub({ ...POR_DOS, items: [...POR_DOS.items, pack(4, "65636234756445", "PACK4-4W", 2)] });
+  check(
+    "8L → 8W a medias (PACK4-4L ×2 y PACK4-4W ×2 a la vez): composition_mismatch",
+    checkFlavorWrite({ composition: getComposition(half), chargeCents: getChargeTotalCents(half) }, [{ flavor: W, boxes: 8 }], 17010) === "composition_mismatch",
+    show(getComposition(half)),
+  );
 }
 
 console.log("\n── el precio no cambia con las mismas cajas ──\n");
@@ -300,6 +352,12 @@ console.log("\n── guardas de código de la ruta ──\n");
     !/seal\.(addItems|removeItems|editItems|editSubscription|updateSubscription|skip\w*)\(/.test(route),
   );
   check("el área personal sigue simulando por isDryRunRequest", plan.includes("{ dryRun: isDryRunRequest(req, body, ctx.customerId) }"));
+  // 1-dic-2026: el núcleo rechaza una `mix` sobre una sub de 7-8 cajas si no dice qué cajas
+  // vio (pestaña de antes del tope de 8). El bot acaba de leerlas de Seal: las pasa.
+  check(
+    "el bot pasa a changePlan las cajas que acaba de leer (seenBoxCount)",
+    /const boxCount = mixBoxCount\(current\);[\s\S]*?await changePlan\(\s*\{[\s\S]*?seenBoxCount: boxCount,/.test(route),
+  );
   check("un sabor aún no lanzado es un rechazo de diseño, no una alerta", /BY_DESIGN_FAILURES = new Set\(\[[\s\S]*?"flavor_not_available_yet"/.test(route));
 
   // La misma puerta en el núcleo, para el área personal: antes de leer precios y de

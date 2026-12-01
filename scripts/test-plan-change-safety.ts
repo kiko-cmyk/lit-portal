@@ -261,17 +261,58 @@ function eq<T>(actual: T, expected: T, msg: string) {
     "#3711: dos líneas del modelo viejo (6 cajas a 135,86) es un contrato legítimo");
   eq(lineAnomaly(active([item(1, PACK_4L, 1, "85.05", "Pack"), item(2, SL30, 2, "28.35", "SL30")])), null,
     "#3527: Pack de 4 + 2 sueltas = 6 cajas, el tramo de 6 de la escalera");
-  ok(
+  // 14-oct: Pack de 4 + 3 sueltas = 7 cajas. Hasta el 1-dic-2026 (tope 6) era la firma de un
+  // add sin su remove y se avisaba. Con el tope en 8, pack + 3 sueltas ES una sub de 7 de la
+  // escalera y no se avisa: ese caso lo vigila la intención de reparación que la ruta arma
+  // antes de escribir (y el drain que la cierra), no la forma de las líneas.
+  eq(
     lineAnomaly(active([
       item(1, PACK_1L1W2P, 1, "85.05", "Pack"),
       item(2, SL30, 1, "28.35", "SL30"),
       item(3, W30, 1, "28.35", "W30"),
       item(4, P30, 1, "28.35", "P30"),
-    ])) !== null,
-    "14-oct: Pack de 4 + 3 sueltas = 7 cajas",
+    ])),
+    null,
+    "Pack de 4 + 3 sueltas = 7 cajas: desde el 1-dic-2026 es una sub de 7 normal",
   );
   ok(lineAnomaly(active([item(1, SL30, 1, "28.35", "a"), item(2, SL30, 1, "28.35", "b")])) !== null, "la misma variante en dos líneas");
   eq(lineAnomaly(active([item(1, SL90, 4, "67.93", "SL90 x4")])), null, "una sola línea de 12 cajas: contrato viejo de verdad, no se avisa");
+  eq(lineAnomaly(active([item(1, SL90, 3, "67.93", "SL90 x3")])), null, "una sola línea de 9 cajas: igual, no se avisa");
+
+  // ── 8 cajas (1-dic-2026): dos PACK4 son normales; lo que pasa de 8, no ──
+  const PACK_2L2W = "65636234690909";
+  const PACK_3W1P = "65753051627869";
+  const PACK_4W = "65636234756445";
+  eq(lineAnomaly(active([item(1, PACK_2L2W, 1, "85.05", "Pack"), item(2, PACK_3W1P, 1, "85.05", "Pack")])), null,
+    "landing: PACK4-2L2W + PACK4-3W1P = 8 cajas, sin aviso (antes «más de un Pack»)");
+  eq(lineAnomaly(active([item(1, PACK_4L, 2, "85.05", "Pack x2")])), null,
+    "landing: PACK4-4L ×2 en una línea = 8 cajas, sin aviso");
+  eq(lineAnomaly(active([item(1, PACK_4L, 1, "85.05", "Pack"), item(2, SL30, 3, "28.35", "SL30")])), null,
+    "pack + SL30×3 = 7 cajas (el canónico de 7L), sin aviso");
+  ok(lineAnomaly(active([item(1, PACK_4L, 1, "85.05", "a"), item(2, PACK_4L, 1, "85.05", "b")])) !== null,
+    "PACK4-4L en DOS líneas (no ×2): la misma variante dos veces, se avisa");
+  ok(lineAnomaly(active([item(1, PACK_4L, 1, "85.05", "Pack"), item(2, SL30, 4, "28.35", "SL30")])) !== null,
+    "Pack + 4 sueltas = 8: la escalera pone 2 packs, nadie escribe esto; se avisa");
+  ok(lineAnomaly(active([item(1, PACK_4L, 1, "85.05", "Pack"), item(2, SL30, 2, "28.35", "SL30"), item(3, W30, 2, "28.35", "W30")])) !== null,
+    "Pack + 4 sueltas de dos sabores = 8: se avisa");
+  eq(lineAnomaly(active([item(1, PACK_2L2W, 1, "85.05", "Pack"), item(2, PACK_3W1P, 1, "85.05", "Pack"), item(3, SL30, 1, "28.35", "SL30")])),
+    "9 cajas en 3 líneas", "dos packs + una suelta = 9 cajas: por encima del tope, se avisa");
+  eq(lineAnomaly(active([item(1, PACK_4L, 2, "85.05", "Pack x2"), item(2, PACK_4W, 1, "85.05", "Pack")])),
+    "12 cajas en 2 líneas", "tres packs = 12 cajas: se avisa");
+  // Un cambio de sabor de 4 cajas que murió entre el add y el remove deja DOS packs: con el
+  // tope en 8 el censo ya no lo distingue de una sub de 8 buena (la red es la intención de
+  // reparación). Queda fijado aquí para que nadie lo dé por cubierto por el censo.
+  eq(lineAnomaly(active([item(1, PACK_4L, 1, "85.05", "viejo"), item(2, PACK_4W, 1, "85.05", "nuevo")])), null,
+    "4L → 4W a medias (dos packs) = 8 cajas: el censo NO lo ve; lo ve la intención de reparación");
+
+  // La memoria del censo: una sub de 8 que estaba avisada como «más de un Pack» deja de salir
+  // y sale UNA vez como resuelta (p. ej. la #4837 si tiene dos líneas PACK4).
+  {
+    const known = { "4837": { why: "más de un Pack", cents: 17010, firstSeen: "2026-11-01T00:00:00.000Z", dueWarned: false } };
+    const after = diffLineAnomalies(known, [], Date.parse("2026-12-02T07:00:00Z"));
+    eq(after.resolved, ["4837"], "la de 8 que se avisaba como «más de un Pack» sale como resuelta");
+    eq(after.fresh.length + after.due.length, 0, "y no vuelve a avisar");
+  }
   eq(
     lineAnomaly({ ...active([item(1, SL90, 1, "67.93", "a"), item(2, SL30, 1, "28.35", "b")]), status: "CANCELLED" } as SealSubscription),
     null,

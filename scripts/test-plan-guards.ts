@@ -111,5 +111,82 @@ check(
   "Desde el #150 un cambio de solo frecuencia también puede recibirlo.",
 );
 
+// ── Tope de 8 cajas (1-dic-2026) ──
+console.log("\n── tope de 8 cajas ──\n");
+
+const flavorOverlay = code(read("src/components/FlavorOverlay.tsx"));
+const planOptions = code(read("src/lib/plan-options.ts"));
+const pricingCore = code(read("src/lib/pricing-core.ts"));
+const firstSealWrite = Math.min(
+  ...["seal.addItems(", "seal.editItems(", "seal.removeItems(", "seal.editSubscription("]
+    .map((c) => plan.indexOf(c))
+    .filter((i) => i > 0),
+);
+const pricingRead = plan.indexOf("getLadderPricesForWrite(targetComposition");
+
+check(
+  "boxCount se valida contra MAX_BOXES, no contra un 6 escrito a mano",
+  /body\.boxCount < 1 \|\| body\.boxCount > MAX_BOXES\)/.test(plan) && !/body\.boxCount > 6\b/.test(plan),
+  "Con el 6 a mano la pantalla ofrece 7 y 8 y la ruta los rechaza con un 400.",
+);
+const seenGuardAt = plan.indexOf('log("seen-box-count-mismatch"');
+check(
+  "pestaña de antes del tope de 8: sin seenBoxCount, una sub de 7-8 cajas con cajas o mezcla → 409 antes de tarificar y de escribir",
+  seenGuardAt > 0 &&
+    /\(body\.boxCount !== undefined \|\| requestedMix !== null\) && currentLines\.length > 0/.test(plan) &&
+    /liveBoxes > BOX_CLAMP_BEFORE_2026_12 && liveBoxes <= MAX_BOXES/.test(plan) &&
+    /const BOX_CLAMP_BEFORE_2026_12 = 6;/.test(plan) &&
+    plan.indexOf('"subscription_changed"', seenGuardAt) > seenGuardAt &&
+    seenGuardAt < pricingRead && seenGuardAt < firstSealWrite,
+  "Una pestaña cargada antes del despliegue enseña 6 a la #4837 (8 cajas) y manda 6 en un cambio de solo frecuencia: sin esto, se le bajaría a 6 cajas.",
+);
+const outOfRangeAt = plan.indexOf('"box_count_out_of_range"');
+check(
+  "más de MAX_BOXES cajas vivas (9, 12, 24): un cambio de composición sigue siendo 409 antes de tarificar",
+  /if \(compositionChanged && liveBoxes > MAX_BOXES\) \{/.test(plan) && outOfRangeAt > 0 && outOfRangeAt < pricingRead && outOfRangeAt < firstSealWrite,
+  "Sin esto la escalera lanza (500) o el camino `mix` les parte el envío.",
+);
+check(
+  "y un cambio de solo frecuencia desde la pantalla recortada no les toca las cajas (8 en las pantallas nuevas, 6 en una pestaña de antes)",
+  /const clampShown =\s*body\.seenBoxCount === undefined \|\| body\.seenBoxCount === null \? BOX_CLAMP_BEFORE_2026_12 : MAX_BOXES;/.test(plan) &&
+    /if \(mixBoxCount\(currentComposition\) > MAX_BOXES && body\.boxCount === clampShown\) \{\s*return currentComposition;/.test(plan),
+  "La pantalla enseña el recorte a una sub de 9, 12 o 24 y manda ese número al cambiar solo la frecuencia: 8 la nueva, 6 una pestaña de antes del despliegue.",
+);
+check(
+  "la respuesta sintética lleva la mezcla de cada pack (dos packs no salen como «4× Lemon · 4× Lemon»)",
+  /const composition = compositionFromLines\(lines\);\s*return \{\s*lines,\s*composition,/.test(plan) &&
+    /\.\.\.\(t\.composition \? \{ composition: t\.composition\.map/.test(plan),
+  "Es lo que ve el cliente hasta que el panel relee, y lo que usa la siguiente edición si la abre antes.",
+);
+for (const [name, src, re] of [
+  ["PlanOverlay", planOverlay, /seenBoxCount: subscription\.boxCount,/],
+  ["SkipOverlay", skip, /seenBoxCount: subscription\.boxCount,/],
+  ["FlavorOverlay", flavorOverlay, /seenBoxCount: subscription\.boxCount,/],
+  ["CancelTakeover (menos cajas)", cancel, /boxCount: offerBoxes,[\s\S]{0,200}?seenBoxCount: boxCount,/],
+  ["CancelTakeover (mitad y mitad)", cancel, /mix: halfAndHalf,[\s\S]{0,400}?seenBoxCount: subscription\?\.boxCount,/],
+] as const) {
+  check(
+    `${name} manda las cajas que enseña (seenBoxCount)`,
+    re.test(src),
+    "Sin él, la ruta trata la petición como de una pestaña de antes del tope de 8 y la rechaza en las subs de 7-8 cajas.",
+  );
+}
+check(
+  "las opciones de cajas de la pantalla salen de MAX_BOXES",
+  /BOX_OPTIONS: readonly number\[\] = Array\.from\(\{ length: MAX_BOXES \}/.test(planOptions),
+  "Una lista escrita a mano se desincroniza del tope que valida la ruta.",
+);
+check(
+  "PlanOverlay pinta las 8 opciones en dos filas de 4",
+  /grid grid-cols-4 gap-2[\s\S]{0,80}?BOX_OPTIONS\.map/.test(planOverlay),
+  "En una fila de 8 los botones no caben cómodos en el móvil.",
+);
+check(
+  "el tachado de la tabla de precios tiene la forma de la escalera (⌊n/4⌋ packs + sueltas)",
+  /const packs = Math\.floor\(boxes \/ PACK4_BOXES\);/.test(pricingCore) &&
+    /packs \* snapshot\.pack4CompareCents \+ \(boxes - packs \* PACK4_BOXES\) \* snapshot\.oneBoxCompareCents/.test(pricingCore),
+  "Con pack + (n − 4) cajas, 8 cajas tacharían pack + 4 cajas en vez de dos packs.",
+);
+
 console.log(failed ? `\n${failed} FALLO(S)\n` : "\nTodo bien.\n");
 process.exit(failed ? 1 : 0);

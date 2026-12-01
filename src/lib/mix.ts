@@ -8,9 +8,15 @@
  *               de ese sabor, a 28,35 catálogo (n × 28,35: 28,35 / 56,70 / 85,05).
  *   4 cajas   → UNA línea del producto PACK4 (pagas 3, la 4ª gratis) con la
  *               variante de la mezcla (PACK4-4L … PACK4-4W) a 85,05 catálogo.
- *   5-6 cajas → la línea del pack + líneas de 1 caja para el resto. Reparto
+ *   5-7 cajas → la línea del pack + líneas de 1 caja para el resto. Reparto
  *               canónico: las sueltas salen del sabor con MÁS cajas (empate →
- *               orden del registro, Lemon primero). 5 = 113,40 · 6 = 141,75.
+ *               orden del registro, Lemon primero). 5 = 113,40 · 6 = 141,75 ·
+ *               7 = 170,10.
+ *   8 cajas   → DOS packs (1-dic-2026, la landing D: 6 pagadas + 2 de regalo).
+ *               Misma mezcla en los dos → UNA línea con quantity 2 (PACK4-4L ×2);
+ *               mezclas distintas → dos líneas (PACK4-4L + PACK4-2L2W). 170,10.
+ *               En general: ⌊n/4⌋ packs + (n mod 4) sueltas. 7 y 8 cuestan lo mismo,
+ *               igual que 3 y 4: la caja que completa un pack es la gratis.
  *
  * "Catálogo" aquí es el precio de SUSCRIPCIÓN efectivo, no el `price` crudo de la
  * variante: desde el 6-oct-2026 el -25% vive en los planes de venta y la variante
@@ -45,12 +51,26 @@ import {
   type BoxCount,
   type FlavorKey,
   isFlavorKey,
+  isRegistryBoxCount,
   variantForFlavorBox,
 } from "./seal-plans";
 
-/** Max boxes per shipment. Matches the registry, the 1..6 route validation and the
- *  `subscriptions.box_count` CHECK. */
-export const MAX_BOXES = 6;
+/**
+ * Máximo de cajas por envío que el portal sabe tarificar, mostrar y escribir: 8 desde
+ * el 1-dic-2026 (antes 6). La landing D vende hasta 6 cajas pagadas + 2 de regalo (el
+ * 3+1 de la tienda) = 8 cajas en dos líneas PACK4, también con suscripción.
+ *
+ * Tiene que coincidir con la validación de la ruta del plan (1..MAX_BOXES), con
+ * BOX_OPTIONS de la pantalla y con los CHECK de `subscriptions.box_count` y
+ * `preserved_box_count` (database/migrations/2026-12-01_box_count_8.sql, que se aplica
+ * ANTES de desplegar esto: con el CHECK viejo los upserts de 7-8 cajas fallarían).
+ *
+ * NO es el registro de variantes por sabor (`BoxCount`, 1..6): 7 y 8 cajas se escriben
+ * como pack + sueltas o como dos packs. Por encima de 8 (los contratos viejos de 9, 12
+ * y 24 cajas) todo sigue como antes: getBoxCount recorta y avisa, la ruta no reescribe
+ * líneas ("Contact support") y la escalera no se consulta.
+ */
+export const MAX_BOXES = 8;
 
 /** One flavor's share of the shipment. `boxes` is always >= 1 after normalizeMix. */
 export interface FlavorComposition {
@@ -298,17 +318,20 @@ export interface LadderPrices {
 
 /**
  * LA escalera web, en un único sitio (pricing.ts y planTargetLines la comparten):
- *   1-3 cajas → n × 1 caja        (28,35 / 56,70 / 85,05)
- *   4 cajas   → el pack           (85,05 — mismo total que 3: la 4ª es gratis)
- *   5-6 cajas → pack + (n−4) × 1  (113,40 / 141,75)
+ * ⌊n/4⌋ packs + (n mod 4) cajas sueltas.
+ *   1-3 cajas → n × 1 caja         (28,35 / 56,70 / 85,05)
+ *   4 cajas   → el pack            (85,05, mismo total que 3: la 4ª es gratis)
+ *   5-7 cajas → pack + (n−4) × 1   (113,40 / 141,75 / 170,10)
+ *   8 cajas   → dos packs          (170,10, mismo total que 7: la 8ª es gratis)
+ * Para 1..6 es exactamente la fórmula de antes (pack + n−4 sueltas).
  */
 export function ladderTotalCents(boxCount: number, prices: LadderPrices): number {
   assertLadderPrices(prices);
   if (!Number.isInteger(boxCount) || boxCount < 1 || boxCount > MAX_BOXES) {
     throw new Error(`ladderTotalCents: boxCount inválido (${boxCount})`);
   }
-  if (boxCount < PACK4_BOXES) return boxCount * prices.oneBoxCents;
-  return prices.pack4Cents + (boxCount - PACK4_BOXES) * prices.oneBoxCents;
+  const packs = Math.floor(boxCount / PACK4_BOXES);
+  return packs * prices.pack4Cents + (boxCount - packs * PACK4_BOXES) * prices.oneBoxCents;
 }
 
 function assertLadderPrices(prices: LadderPrices): void {
@@ -323,20 +346,32 @@ function assertLadderPrices(prices: LadderPrices): void {
 }
 
 /**
- * Reparto canónico pack ↔ sueltas para 4-6 cajas. Las sueltas (n − 4) salen del
- * sabor con MÁS cajas mientras pueda cederlas (con ≤ 2 sabores siempre puede);
- * empate → orden del registro (Lemon primero). Determinista, y diseñado para la
- * estabilidad de líneas: 3L+2W → pack 2L+2W + 1×SL30 y 4L+2W → pack 2L+2W +
- * 2×SL30, así que pasar de 5 a 6 cajas es un edit de cantidad, no un swap.
+ * Reparto canónico packs ↔ sueltas: ⌊n/4⌋ packs de 4 cajas y (n mod 4) sueltas.
+ *
+ * 1. Las sueltas salen del sabor con MÁS cajas mientras pueda cederlas (con ≤ 2
+ *    sabores siempre puede); empate → orden del registro (Lemon primero). Es el reparto
+ *    de siempre para 4-6 cajas, tal cual, y diseñado para la estabilidad de líneas:
+ *    3L+2W → pack 2L+2W + 1×SL30, 4L+2W → pack 2L+2W + 2×SL30 y 5L+2W → pack 2L+2W +
+ *    3×SL30, así que pasar de 5 a 6 o de 6 a 7 cajas es un edit de cantidad, no un swap.
+ * 2. Lo que queda (4 × packs cajas) se reparte entre los packs LLENANDO en orden
+ *    canónico (más cajas primero, empate → registro): el primer pack se llena con el
+ *    sabor dominante, el segundo con lo que sobra. Con 8 cajas: 6L+2W → 4L + 2L2W,
+ *    5L+3W → 4L + 1L3W, 4L+4W → 4L + 4W, 8L → 4L + 4L. Llenar así mantiene un pack
+ *    "puro" estable cuando el dominante tiene 4 o más (6L+2W → 5L+3W → 4L+4W conservan
+ *    el PACK4-4L y solo cambia el otro) y 7 → 8 conserva el pack que ya había.
+ *
+ * Solo hay más de un pack desde 8 cajas (el tope, MAX_BOXES). planTargetLines junta
+ * los packs con la misma mezcla en UNA línea con quantity = nº de packs.
  */
 export function packSplit(
   mix: FlavorComposition[],
-): { pack: FlavorComposition[]; singles: FlavorComposition[] } {
+): { packs: FlavorComposition[][]; singles: FlavorComposition[] } {
   const normalized = sortMix(mix);
   const total = mixBoxCount(normalized);
-  if (total < PACK4_BOXES) return { pack: [], singles: normalized };
+  if (total < PACK4_BOXES) return { packs: [], singles: normalized };
 
-  let singlesLeft = total - PACK4_BOXES;
+  const packCount = Math.floor(total / PACK4_BOXES);
+  let singlesLeft = total - packCount * PACK4_BOXES;
   const remaining = normalized.map((c) => ({ ...c }));
   const singles = new Map<FlavorKey, number>();
   while (singlesLeft > 0) {
@@ -349,8 +384,28 @@ export function packSplit(
     singles.set(donor.flavor, (singles.get(donor.flavor) ?? 0) + take);
     singlesLeft -= take;
   }
+
+  // Lo que queda son exactamente packCount × 4 cajas: se llenan los packs en orden.
+  const queue = sortMix(remaining.filter((c) => c.boxes > 0)).map((c) => ({ ...c }));
+  const packs: FlavorComposition[][] = [];
+  for (let p = 0; p < packCount; p++) {
+    let need = PACK4_BOXES;
+    const pack: FlavorComposition[] = [];
+    for (const c of queue) {
+      if (need === 0) break;
+      const take = Math.min(need, c.boxes);
+      if (take <= 0) continue;
+      c.boxes -= take;
+      need -= take;
+      pack.push({ flavor: c.flavor, boxes: take });
+    }
+    // Por construcción siempre llega a 4; si no, es un bug de esta función y vale más
+    // reventar aquí que escribir un pack de 3 cajas cobrando 4.
+    if (need !== 0) throw new Error(`packSplit: el pack ${p + 1} se queda en ${PACK4_BOXES - need} cajas`);
+    packs.push(sortMix(pack));
+  }
   return {
-    pack: sortMix(remaining.filter((c) => c.boxes > 0)),
+    packs,
     singles: sortMix([...singles].map(([flavor, boxes]) => ({ flavor, boxes }))),
   };
 }
@@ -372,23 +427,41 @@ export function planTargetLines(
 
   const lines: TargetLine[] = [];
   if (boxCount >= PACK4_BOXES) {
-    const { pack, singles } = packSplit(normalized);
-    const packVariant = pack4VariantForComposition(pack);
-    if (!packVariant) {
-      throw new Error(
-        `sin variante de pack para ${pack.map((c) => `${c.boxes}×${c.flavor}`).join(" + ")}`,
-      );
+    const { packs, singles } = packSplit(normalized);
+    // Packs con la MISMA mezcla van en una sola línea con quantity = nº de packs (8L →
+    // PACK4-4L ×2), que es como los crea el checkout de Shopify y como los lee getLines
+    // (cajas y composición = las de la variante × quantity). Dos líneas de la misma
+    // variante serían la firma de una línea duplicada, y diffLines las emparejaría mal.
+    const packLines = new Map<string, TargetLine>();
+    for (const pack of packs) {
+      const packVariant = pack4VariantForComposition(pack);
+      if (!packVariant) {
+        throw new Error(
+          `sin variante de pack para ${pack.map((c) => `${c.boxes}×${c.flavor}`).join(" + ")}`,
+        );
+      }
+      const same = packLines.get(packVariant.variantId);
+      if (same) {
+        same.quantity += 1;
+        same.boxes += PACK4_BOXES;
+        same.composition = (same.composition ?? []).map((c) => ({
+          flavor: c.flavor,
+          boxes: c.boxes + (pack.find((x) => x.flavor === c.flavor)?.boxes ?? 0),
+        }));
+        continue;
+      }
+      packLines.set(packVariant.variantId, {
+        productId: PACK4_PRODUCT_ID,
+        variantId: packVariant.variantId,
+        flavor: pack[0].flavor, // dominante, solo display back-compat
+        quantity: 1,
+        unitPriceCents: prices.pack4Cents,
+        boxes: PACK4_BOXES,
+        sku: packVariant.sku,
+        composition: pack.map((c) => ({ ...c })),
+      });
     }
-    lines.push({
-      productId: PACK4_PRODUCT_ID,
-      variantId: packVariant.variantId,
-      flavor: pack[0].flavor, // dominante, solo display back-compat
-      quantity: 1,
-      unitPriceCents: prices.pack4Cents,
-      boxes: PACK4_BOXES,
-      sku: packVariant.sku,
-      composition: pack.map((c) => ({ ...c })),
-    });
+    lines.push(...packLines.values());
     for (const c of singles) lines.push(oneBoxLine(c, prices.oneBoxCents));
   } else {
     for (const c of normalized) lines.push(oneBoxLine(c, prices.oneBoxCents));
@@ -592,9 +665,10 @@ export function diffLines(current: SubscriptionLine[], target: TargetLine[]): Li
  * venta en las subs de 5-6 cajas.
  *
  * OJO: el precio se escribe SIEMPRE por UNIDAD, porque Seal cobra
- * `unitPrice × quantity` y una línea PACK4 es quantity 1 con 4 cajas dentro. Repartir
- * pensando en cajas y escribir esa cifra tal cual cobraría 21,26 en vez de 85,05, y
- * las guardas del route lo darían por bueno porque el line-set coincide.
+ * `unitPrice × quantity` y una línea PACK4 es quantity 1 con 4 cajas dentro (o quantity
+ * 2 con 8, desde el 1-dic-2026). Repartir pensando en cajas y escribir esa cifra tal cual
+ * cobraría 21,26 en vez de 85,05, y las guardas del route lo darían por bueno porque el
+ * line-set coincide.
  *
  * Devuelve null (y el llamador se queda con el catálogo) si el reparto no es
  * aplicable: sin líneas, importe no positivo, o una línea cuyas cajas no son
@@ -604,7 +678,9 @@ export function diffLines(current: SubscriptionLine[], target: TargetLine[]): Li
  * INVARIANTE: el total escrito nunca supera `liveChargeCents`. El floor solo puede
  * dejarlo por debajo (hasta `nº de líneas` céntimos, a favor del cliente), y se
  * comprueba antes de devolver. Verificado sobre las 83 composiciones posibles de 1 a
- * 6 cajas con 3 sabores: cero subidas, peor desvío 1 céntimo.
+ * 6 cajas con 3 sabores: cero subidas, peor desvío 1 céntimo. Y desde el 1-dic-2026
+ * también sobre las 285 de 7 y 8 cajas con los 4 sabores, contra importes por debajo y
+ * por encima del catálogo (scripts/test-mix.ts).
  */
 export function planPreservingCharge(
   mix: FlavorComposition[],
@@ -909,7 +985,9 @@ export function chargeTotalCents(lines: Array<{ quantity: number; unitPrice: str
 
 export { centsToPrice, priceToCents };
 
-/** Box counts are typed 1..6 in the registry; narrow once, here. */
+/** Nº de cajas con variante propia por sabor (1..6, el registro de `BoxCount`), o null.
+ *  NO es "cabe en un envío": 7 y 8 cajas son válidas (MAX_BOXES) y aquí dan null,
+ *  porque no tienen variante por sabor. */
 export function asBoxCount(n: number): BoxCount | null {
-  return Number.isInteger(n) && n >= 1 && n <= MAX_BOXES ? (n as BoxCount) : null;
+  return isRegistryBoxCount(n) ? n : null;
 }

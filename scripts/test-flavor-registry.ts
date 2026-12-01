@@ -21,7 +21,7 @@ import {
   PACK4_BY_VARIANT, pack4VariantForComposition, variantForFlavorBox,
   BOX_COUNT_BY_VARIANT, FLAVOR_BY_VARIANT, flavorKeyForProductId, type FlavorKey,
   RAW_OFFERABLE_FROM, isFlavorOfferable, offerableFlavorKeys, flavorsNotYetOffered,
-  flavorChoices,
+  flavorChoices, REGISTRY_BOX_COUNTS,
 } from "../src/lib/seal-plans";
 import { planTargetLines, ladderTotalCents, MAX_BOXES } from "../src/lib/mix";
 import { compositionFromOrderLines, boxCountFromOrderLines } from "../src/lib/order-lines";
@@ -40,9 +40,16 @@ check(prefixes.every(Boolean), "todos los sabores tienen skuPrefix");
 check(new Set(prefixes).size === prefixes.length,
   `los prefijos de SKU son distintos entre sí (${prefixes.join(", ")})`);
 for (const f of ALL_FLAVORS) {
-  check(Object.keys(f.variantByBoxCount).length === 6, `${f.key}: 6 variantes por nº de cajas`);
+  // El registro por sabor es la escalera vieja (SL30..SL180): 6 variantes. NO crece con el
+  // tope de 8 cajas (1-dic-2026): 7 y 8 se escriben como pack + sueltas o dos packs.
+  check(Object.keys(f.variantByBoxCount).length === REGISTRY_BOX_COUNTS.length,
+    `${f.key}: ${REGISTRY_BOX_COUNTS.length} variantes por nº de cajas`);
   check(!!variantForFlavorBox(f.key, 1), `${f.key}: variante de 1 caja resoluble`);
+  check(variantForFlavorBox(f.key, 7) === null && variantForFlavorBox(f.key, 8) === null,
+    `${f.key}: 7 y 8 cajas no tienen variante por sabor (null, no una inventada)`);
 }
+check(MAX_BOXES > REGISTRY_BOX_COUNTS.length,
+  `el tope del envío (${MAX_BOXES}) va por encima del registro por sabor (${REGISTRY_BOX_COUNTS.length}): son cosas distintas`);
 
 // 2) el SKU de 1 caja de cada sabor sale con SU prefijo, no con el de otro
 const prices = { oneBoxCents: 2835, pack4Cents: 8505 };
@@ -92,8 +99,10 @@ for (const f of ALL_FLAVORS) {
 
 
 // 6) TODAS las mezclas posibles de 1..MAX_BOXES cajas resuelven por el camino real
-//    y cuadran con la escalera. Con k sabores son C(n+k-1, k-1) por tamaño: 83 con 3,
-//    209 con 4. Es la red que caza "he añadido un sabor pero falta una variante de pack".
+//    y cuadran con la escalera. Con k sabores son C(n+k-1, k-1) por tamaño: de 1 a 6
+//    cajas, 83 con 3 y 209 con 4; de 1 a 8 (el tope desde el 1-dic-2026), 494 con 4. Es
+//    la red que caza "he añadido un sabor pero falta una variante de pack", y con 8 cajas
+//    también "falta la variante de uno de los dos packs".
 //    Hasta Raw recorría los 3 primeros sabores a mano ([a, b, c]): el cuarto habría
 //    pasado en verde sin probarse. Ahora recorre el registro entero.
 {
@@ -118,8 +127,10 @@ for (const f of ALL_FLAVORS) {
     }
   }
   const comb = (a: number, b: number) => { let r = 1; for (let i = 1; i <= b; i++) r = (r * (a - b + i)) / i; return r; };
-  const esperadas = [1, 2, 3, 4, 5, 6].reduce((s, n) => s + comb(n + k - 1, k - 1), 0);
-  check(k < 4 || esperadas === 209, `con ${k} sabores son 209 mezclas de 1..6 cajas (${esperadas})`);
+  const hasta = (max: number) => Array.from({ length: max }, (_, i) => i + 1).reduce((s, n) => s + comb(n + k - 1, k - 1), 0);
+  check(k < 4 || hasta(6) === 209, `con ${k} sabores son 209 mezclas de 1..6 cajas (${hasta(6)})`);
+  const esperadas = hasta(MAX_BOXES);
+  check(k < 4 || MAX_BOXES !== 8 || esperadas === 494, `con ${k} sabores son 494 mezclas de 1..8 cajas (${esperadas})`);
   check(probadas === esperadas, `se prueban las ${esperadas} mezclas de 1..${MAX_BOXES} cajas (${probadas})`);
   check(malas === 0, `las ${probadas} mezclas resuelven y cuadran con la escalera (${malas} malas)`);
 }

@@ -1584,14 +1584,16 @@ export function getChargeTotalCents(s: SealSubscription): number {
  * Total boxes per shipment = Σ over recurring lines of (variant box count × quantity).
  *
  * Correct for all four shapes in production: pack + qty 1 (every pure sub), 1-box +
- * qty N (checkout-created mixes), pack + qty N (`SL90 ×2` = 6 boxes, 90 active subs)
- * and portal-created mixes.
+ * qty N (checkout-created mixes), pack + qty N (`SL90 ×2` = 6 boxes, 90 active subs;
+ * `PACK4 ×2` = 8 boxes, the landing's two packs) and portal-created mixes.
  *
- * Still clamped to 1..6 because `subscriptions.box_count` has that CHECK and an
- * out-of-range value silently failed the webhook + hub cache upserts. But a raw sum
- * above 6 is now reported instead of vanishing: it is the signature of a failed swap
- * that left duplicate lines, which is how 4 ACTIVE subs ended up charging double
- * without anyone noticing.
+ * Still clamped to 1..MAX_BOXES (1..8 since 2026-12-01, 1..6 before) because
+ * `subscriptions.box_count` has that CHECK and an out-of-range value silently failed
+ * the webhook + hub cache upserts. The CHECK is widened to 8 by
+ * database/migrations/2026-12-01_box_count_8.sql, which must run BEFORE this code
+ * ships. A raw sum above MAX_BOXES is reported instead of vanishing: either an old
+ * multi-unit contract (9, 12 and 24 boxes exist) or a failed swap that left duplicate
+ * lines, which is how 4 ACTIVE subs ended up charging double without anyone noticing.
  */
 export function getBoxCount(s: SealSubscription): number {
   const lines = getLines(s);

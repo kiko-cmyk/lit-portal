@@ -22,7 +22,10 @@ create extension if not exists "pgcrypto";
 create table if not exists subscriptions (
   customer_id            text not null,
   seal_subscription_id   text unique not null,
-  box_count              int  not null check (box_count between 1 and 6),
+  -- 1..8 desde el 1-dic-2026 (MAX_BOXES en src/lib/mix.ts; antes 1..6). En una base que ya
+  -- existe este `create table` no hace nada: lo ensancha
+  -- database/migrations/2026-12-01_box_count_8.sql, ANTES de desplegar el código.
+  box_count              int  not null check (box_count between 1 and 8),
   frequency              text not null check (frequency in ('15d','1mo','45d','2mo','3mo','4mo','5mo','6mo')),
   flavor                 text not null,
   next_ship_date         timestamptz,
@@ -56,8 +59,10 @@ alter table subscriptions add column if not exists preserved_charge_cents int
 -- Las cajas a las que corresponde ese importe: el importe preservado solo vale si las
 -- cajas vivas coinciden. Sin esto, un preservado de 3 cajas sobre una sub que hoy tiene
 -- 4 hace que el cron le "cure" el precio a la baja y regale 17,13 por entrega.
+-- 1..8 desde el 1-dic-2026 (antes 1..6): si la columna ya existe, este `add column if not
+-- exists` se salta entero, CHECK incluido; lo ensancha 2026-12-01_box_count_8.sql.
 alter table subscriptions add column if not exists preserved_box_count int
-  check (preserved_box_count is null or preserved_box_count between 1 and 6);
+  check (preserved_box_count is null or preserved_box_count between 1 and 8);
 
 create index if not exists idx_subscriptions_status on subscriptions(status);
 create index if not exists idx_subscriptions_next_ship on subscriptions(next_ship_date);

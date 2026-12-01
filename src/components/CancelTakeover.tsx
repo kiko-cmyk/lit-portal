@@ -449,12 +449,13 @@ function Solucion({
   // 85,05, no 67,93. Ofrecerle el ahorro sin decirle eso, y encima en el momento en
   // que se iba a ir, es venderle una puerta de un solo sentido como si fuera un
   // descuento. El aviso se calcula contra el catálogo de SU nº de cajas actual.
-  // OJO CON LAS SUBS FUERA DE ESCALERA (9 y 12 cajas, LIT-303): `perBox` solo llega a
-  // 6, asi que `perBox[boxCount - 1]` es undefined y con `?? curPrice` la comparacion
-  // se caia a false — el aviso no salia justo en las dos subs mas expuestas, que son
-  // las que mas pagan (aviso de Kiko, 3-sep-2026). Si no hay precio de catalogo para
-  // su nº de cajas, se compara contra el tramo mas alto que conocemos: quien paga por
-  // debajo de 6 cajas a catalogo esta por debajo de cualquier tramo posible.
+  // OJO CON LAS SUBS FUERA DE ESCALERA (9, 12 y 24 cajas, LIT-303): `perBox` solo llega
+  // al tope (6 hasta el 1-dic-2026, 8 desde entonces), asi que `perBox[boxCount - 1]`
+  // puede ser undefined y con `?? curPrice` la comparacion se caia a false — el aviso no
+  // salia justo en las subs mas expuestas, que son las que mas pagan (aviso de Kiko,
+  // 3-sep-2026). Si no hay precio de catalogo para su nº de cajas, se compara contra el
+  // tramo mas alto que conocemos: quien paga por debajo del tope a catalogo esta por
+  // debajo de cualquier tramo posible.
   const catalogueForBoxes =
     pricing !== null
       ? pricing.perBox[boxCount - 1] ?? pricing.perBox[pricing.perBox.length - 1] ?? null
@@ -467,6 +468,9 @@ function Solucion({
   const newPrice = pricing ? pricing.perBox[offerBoxes - 1] ?? null : null;
   const hasPackPrice =
     curPrice !== null && !!pricing && Math.abs(curPrice - (pricing.perBox[3] ?? -1)) < 0.005;
+  // Lo mismo con 8 cajas, que son dos packs (1-dic-2026): solo si paga el catálogo de 8.
+  const hasTwoPackPrice =
+    curPrice !== null && !!pricing && Math.abs(curPrice - (pricing.perBox[7] ?? -1)) < 0.005;
 
   // Saltar (Me tomo un descanso): next order moves forward one cycle.
   const skipShip = currentShip ? addCycle(currentShip, freq) : null;
@@ -692,7 +696,14 @@ function Solucion({
               disabled={busy}
               onClick={() =>
                 applyPlan(
-                  { mix: halfAndHalf, expectedLineIds: subscription?.lines?.map((l) => l.itemId) },
+                  {
+                    mix: halfAndHalf,
+                    expectedLineIds: subscription?.lines?.map((l) => l.itemId),
+                    // Las cajas que se repartieron aquí: el servidor rechaza la mezcla si no
+                    // son las de la sub (pestaña vieja o desfasada), en vez de cambiarle las
+                    // cajas a quien se le prometió "el mismo plan". (1-dic-2026)
+                    seenBoxCount: subscription?.boxCount,
+                  },
                   { en: "Your mix is set.", es: "Tu mezcla está lista." },
                 )
               }
@@ -749,7 +760,9 @@ function Solucion({
         <div className="lp2-label mt-7">
           <T en="Boxes per shipment" es="Cajas por envío" />
         </div>
-        <div className="grid grid-cols-6 gap-2">
+        {/* Hasta 6 opciones en una fila; con 7 (una sub de más de 8 cajas, recortada a 8)
+            dos filas de 4 para no encoger los botones en el móvil. (1-dic-2026) */}
+        <div className={`grid ${fewerBoxOptions.length > 6 ? "grid-cols-4" : "grid-cols-6"} gap-2`}>
           {fewerBoxOptions.map((n) => (
             <button
               key={n}
@@ -767,6 +780,14 @@ function Solucion({
             <T
               en="You already get 1 free box with the 3+1 pack."
               es="Ya tienes 1 caja gratis con el pack 3+1."
+            />
+          </p>
+        )}
+        {boxCount === 8 && hasTwoPackPrice && (
+          <p className="mt-3 text-[12px] text-[#F2F1EA]/60">
+            <T
+              en="You already get 2 free boxes with your two 3+1 packs."
+              es="Ya tienes 2 cajas gratis con tus 2 packs 3+1."
             />
           </p>
         )}
@@ -805,6 +826,8 @@ function Solucion({
                 boxCount: offerBoxes,
                 frequency: freq,
                 expectedLineIds: subscription?.lines?.map((l) => l.itemId),
+                // Las cajas que enseña la pantalla (1-dic-2026, ver PlanOverlay).
+                seenBoxCount: boxCount,
               })
             }
             className="lp2-cta"

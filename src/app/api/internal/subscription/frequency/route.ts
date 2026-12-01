@@ -54,7 +54,7 @@ import { classifyPlanChange, planChangeEventName, planChangeProps, planChangeUni
  * Solo ALARGA: una frecuencia igual o más corta sale como `not_longer`. Acortar
  * tiene su sitio en el área personal. Y solo frecuencia: las líneas y su precio no
  * se tocan, así que las suscripciones con precio de contrato lo conservan y las
- * dos de más de 6 cajas pasan igual que pasan por el plan route.
+ * de más de MAX_BOXES cajas (8 desde el 1-dic-2026) pasan igual que pasan por el plan route.
  */
 
 export const maxDuration = 30;
@@ -187,7 +187,7 @@ async function handle(req: NextRequest, attempt: Attempt) {
   const nextAttempt = getNextBillingAttempt(sealSub);
   const nextShipDate = nextAttempt?.date ?? null;
   const withinCutoff = nextShipDate ? isWithinCutoff(nextShipDate) : false;
-  // Cajas REALES, de las líneas: `getBoxCount` clampa a 6 y aquí no hace falta.
+  // Cajas REALES, de las líneas: `getBoxCount` clampa a MAX_BOXES y aquí no hace falta.
   const boxCount = mixBoxCount(getComposition(sealSub));
 
   // CONSULTA

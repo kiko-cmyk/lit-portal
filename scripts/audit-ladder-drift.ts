@@ -4,7 +4,8 @@
  * Solo lectura. Recorre el libro entero de Seal y, para cada sub ACTIVA o
  * PAUSADA con líneas recurrentes, compara lo que cobra hoy (Σ qty × precio de
  * línea, nunca total_value) contra la escalera web para su nº de cajas
- * (1-3 = n × 28,35 · 4 = 85,05 · 5-6 = 113,40 / 141,75).
+ * (1-3 = n × 28,35 · 4 = 85,05 · 5-6 = 113,40 / 141,75 · 7-8 = 170,10, desde el
+ * 1-dic-2026; por encima de 8, el recorte de getBoxCount, como antes con 6).
  *
  * Clasifica:
  *   POR_DEBAJO  paga menos que la web (SL90 67,93, splits custom, SL150/180…)

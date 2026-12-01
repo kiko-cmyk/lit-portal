@@ -73,6 +73,11 @@ import type { Frequency, Subscription } from "@/lib/types";
 // `writeReanchorIntent` y `VALID_FREQUENCIES` viven en `@/lib/frequency-core` desde el
 // 2026-09-21, compartidos con la entrada máquina a máquina de frecuencia.
 
+/** El tope de cajas, y el recorte de getBoxCount, hasta el 1-dic-2026 (desde entonces
+ *  MAX_BOXES = 8). Solo sirve para reconocer una pestaña cargada antes del cambio, que
+ *  enseña 6 cajas a una sub de 7-8: ver «LAS CAJAS QUE VIO LA PANTALLA». */
+const BOX_CLAMP_BEFORE_2026_12 = 6;
+
 /**
  * Núcleo del cambio de plan de una suscripción: número de cajas, frecuencia, sabor y mezcla.
  *
@@ -126,6 +131,14 @@ export type PlanChangeBody = {
    * never saw. A tab left open for a day is exactly how a mix gets destroyed.
    */
   expectedLineIds?: number[];
+  /**
+   * Las cajas por envío que ENSEÑABA la pantalla al pedir el cambio (`subscription.boxCount`,
+   * recortado a MAX_BOXES). Lo mandan desde el 1-dic-2026 las pantallas que piden cajas o
+   * mezcla (PlanOverlay, SkipOverlay, CancelTakeover, FlavorOverlay) y el bot con `mix`.
+   * `expectedLineIds` no lo cubre: un cambio de cantidad en sitio (edit_items) conserva los
+   * ids. Ver «LAS CAJAS QUE VIO LA PANTALLA» en changePlan.
+   */
+  seenBoxCount?: number;
   /**
    * The customer's current next-ship date (ISO), sent by the FE so we can
    * re-anchor it after Seal regenerates billing_attempts. Without this, a
@@ -211,11 +224,14 @@ export async function changePlan(
   // paused guard, the stale-screen check and the current line-set.
   let preMutationSub: SealSubscription | null = null;
 
+  // 1..MAX_BOXES (8 desde el 1-dic-2026): el mismo tope que validateMix, la escalera y el
+  // CHECK de `subscriptions.box_count`. Más de 8 no se puede PEDIR; las subs viejas que ya
+  // tienen más (9, 12, 24) se tratan más abajo (GUARDA >MAX_BOXES y FUERA DE RANGO).
   if (
     body.boxCount !== undefined &&
-    (!Number.isInteger(body.boxCount) || body.boxCount < 1 || body.boxCount > 6)
+    (!Number.isInteger(body.boxCount) || body.boxCount < 1 || body.boxCount > MAX_BOXES)
   ) {
-    throw new ApiHttpError(400, "invalid_box_count", "boxCount must be integer 1..6");
+    throw new ApiHttpError(400, "invalid_box_count", `boxCount must be integer 1..${MAX_BOXES}`);
   }
   if (body.frequency !== undefined && !VALID_FREQUENCIES.includes(body.frequency)) {
     throw new ApiHttpError(400, "invalid_frequency", `Unknown frequency: ${body.frequency}`);
@@ -570,6 +586,40 @@ export async function changePlan(
     : [];
   const currentComposition = compositionFromLines(currentLines);
 
+  // ───── LAS CAJAS QUE VIO LA PANTALLA (1-dic-2026) ─────
+  //
+  // El tope pasa de 6 a 8 cajas. Hasta el despliegue, getBoxCount recortaba a 6, así que
+  // una pestaña cargada ANTES enseña "6 cajas" a una sub que tiene 7 u 8 (la #4837, y las
+  // de la landing) y manda 6: como `boxCount` en un cambio de solo frecuencia (PlanOverlay,
+  // «Ajustar mi plan») o como una mezcla que suma 6 («mitad y mitad», el constructor). Con
+  // el tope en 6 eso era el recorte y la ruta lo trataba como "sin cambio de cajas"; con el
+  // tope en 8 sería BAJARLE a 6 cajas sin que lo haya pedido. Un 409 se recupera recargando;
+  // un plan cambiado a escondidas, no.
+  //
+  //   - Las pantallas nuevas y el bot mandan `seenBoxCount`. Sin él, sobre una sub de 7-8
+  //     cajas, no se puede saber qué vio el cliente: se le pide recargar sin tocar nada.
+  //   - Con él, si no son las cajas vivas (ni su recorte), la pantalla está desfasada: un
+  //     cambio de cantidad hecho en sitio por otro (soporte, el bot) conserva los ids de
+  //     línea y `expectedLineIds` no lo ve.
+  // Solo cuando la petición trae cajas o mezcla: un cambio de solo frecuencia sin ellas, o
+  // de `flavor` (que coge las cajas vivas), no depende de lo que enseñaba la pantalla.
+  if ((body.boxCount !== undefined || requestedMix !== null) && currentLines.length > 0) {
+    const liveBoxes = mixBoxCount(currentComposition);
+    const seen = body.seenBoxCount;
+    const staleOldTab =
+      seen === undefined || seen === null
+        ? liveBoxes > BOX_CLAMP_BEFORE_2026_12 && liveBoxes <= MAX_BOXES
+        : !(Number(seen) === liveBoxes || Number(seen) === Math.min(liveBoxes, MAX_BOXES));
+    if (staleOldTab) {
+      log("seen-box-count-mismatch", { seen: seen ?? null, liveBoxes, boxCount: body.boxCount, requestedMix });
+      throw new ApiHttpError(
+        409,
+        "subscription_changed",
+        "The number of boxes on screen is not the subscription's; reload and try again",
+      );
+    }
+  }
+
   // ───── NO SE TARIFICA SOBRE UNA ESCRITURA A MEDIAS (2-oct-2026) ─────
   //
   // Incidente de la 12798642. A las 07:26 un cambio de sabor que conservaba sus 67,93
@@ -670,16 +720,25 @@ export async function changePlan(
       return [{ flavor: body.flavor, boxes: body.boxCount ?? currentBoxCount! }];
     }
     if (body.boxCount !== undefined) {
-      // GUARDA >6 CAJAS (aviso de Kiko, 23-ago-2026): getBoxCount clampa a 6 para
-      // la UI y la caché, así que PlanOverlay/SkipOverlay envían 6 para las subs
-      // fuera de rango (13007758 = SL90×4 = 12 cajas, 12752359 = SL90×3 = 9). Un
-      // cambio de solo-frecuencia desde esa UI llegaría como boxCount=6 y le
-      // partiría el envío (y el cobro) por la mitad con la verificación en verde.
+      // GUARDA >MAX_BOXES CAJAS (aviso de Kiko, 23-ago-2026): getBoxCount clampa a
+      // MAX_BOXES (6 hasta el 1-dic-2026, 8 desde entonces) para la UI y la caché, así
+      // que PlanOverlay/SkipOverlay envían ese tope para las subs fuera de rango
+      // (13007758 = SL90×4 = 12 cajas, 12752359 = SL90×3 = 9, y una de 24). Un cambio
+      // de solo-frecuencia desde esa UI llegaría como boxCount=MAX_BOXES y le
+      // partiría el envío (y el cobro) con la verificación en verde.
       // Si la composición real supera MAX_BOXES y el body pide exactamente el
-      // clamp, se trata como "sin cambio de cajas" (composición intacta → el
-      // cortocircuito del espejo hace el diff noop). Pedir 1-5 sigue siendo una
-      // reducción real y pasa por el camino normal.
-      if (mixBoxCount(currentComposition) > MAX_BOXES && body.boxCount === MAX_BOXES) {
+      // clamp que enseñaba la pantalla, se trata como "sin cambio de cajas"
+      // (composición intacta → el cortocircuito del espejo hace el diff noop). Pedir
+      // menos sigue siendo una reducción real y pasa por el camino normal, donde FUERA
+      // DE RANGO la para con un 409.
+      // El clamp que enseñaba la pantalla depende de cuándo se cargó (1-dic-2026): las
+      // pantallas nuevas mandan `seenBoxCount` y enseñan MAX_BOXES (8); una pestaña de
+      // antes del despliegue no lo manda y enseñaba el recorte viejo, 6. Para ella, 6
+      // sigue siendo "sin cambio de cajas", como hasta ahora, y a las de 9, 12 y 24 no
+      // se les rompe el cambio de solo frecuencia por tener una pestaña abierta.
+      const clampShown =
+        body.seenBoxCount === undefined || body.seenBoxCount === null ? BOX_CLAMP_BEFORE_2026_12 : MAX_BOXES;
+      if (mixBoxCount(currentComposition) > MAX_BOXES && body.boxCount === clampShown) {
         return currentComposition;
       }
       // Box-count-only change. resplitOnBoxChange is identity for a single flavor and
@@ -768,13 +827,14 @@ export async function changePlan(
   // ───── Guarda previa a cualquier cálculo de precio (2026-08-24) ─────
   //
   // FUERA DE RANGO. Σ cajas de las líneas vivas puede pasar de MAX_BOXES (13007758 =
-  // SL90×4 = 12 cajas, 12752359 = SL90×3 = 9). La escalera no sabe tarificar eso:
-  // ladderTotalCents LANZA, y hasta hoy el camino `flavor` moría en un 500 con alerta
-  // P0 mientras el camino `mix` (que llega con el boxCount ya clampado a 6 por
-  // getBoxCount) le reducía el envío a la mitad y lo llamaba cambio de mezcla. La
+  // SL90×4 = 12 cajas, 12752359 = SL90×3 = 9, y una de 24). La escalera no sabe
+  // tarificar eso: ladderTotalCents LANZA, y hasta hoy el camino `flavor` moría en un 500
+  // con alerta P0 mientras el camino `mix` (que llega con el boxCount ya clampado a
+  // MAX_BOXES por getBoxCount) le reducía el envío y lo llamaba cambio de mezcla. La
   // guarda del camino boxCount no cubría ninguno de los dos. Solo aplica cuando la
   // composición cambia: el espejo no consulta la escalera, así que un cambio de solo
-  // frecuencia sobre una de estas subs sigue pasando.
+  // frecuencia sobre una de estas subs sigue pasando. Desde el 1-dic-2026 el tope es 8:
+  // una sub de 7 u 8 cajas (dos PACK4 de la landing) ya no cae aquí, se tarifica.
   const liveBoxes = mixBoxCount(currentComposition);
   if (compositionChanged && liveBoxes > MAX_BOXES) {
     log("box-count-out-of-range", { liveBoxes, currentComposition, targetComposition });
@@ -795,8 +855,8 @@ export async function changePlan(
     tierTotalCents = targetPlan.tierTotalCents;
   } else {
     // Escalera web para el TARGET box count, desde precios vivos de Shopify: 1-3 =
-    // n × 1 caja, 4 = pack 3+1, 5-6 = pack + sueltas. planTargetLines comparte los
-    // MISMOS LadderPrices, así que tier y líneas no pueden divergir.
+    // n × 1 caja, 4 = pack 3+1, 5-7 = pack + sueltas, 8 = dos packs. planTargetLines
+    // comparte los MISMOS LadderPrices, así que tier y líneas no pueden divergir.
     //
     // PRECIO DE SUSCRIPCIÓN, LEÍDO PARA ESCRIBIR (6-oct-2026). Desde que el -25% vive en
     // los planes y no en la variante, el precio es variante × (1 − % del plan), y esta
@@ -2804,8 +2864,12 @@ function projectedMixFields(
     quantity: t.quantity,
     unitPrice: centsToPrice(t.unitPriceCents),
     sellingPlanId,
+    // Una línea PACK4 lleva su mezcla: sin ella, un pack 2L+2W se proyectaba como "4
+    // Lemon" y dos packs (8 cajas, 1-dic-2026) como "4× Lemon · 4× Lemon". Lo mismo que
+    // hacen getLines y projectPendingTarget.
+    ...(t.composition ? { composition: t.composition.map((c) => ({ ...c })) } : {}),
   }));
-  const composition = plan.lines.map((l) => ({ flavor: l.flavor, boxes: l.boxes }));
+  const composition = compositionFromLines(lines);
   return {
     lines,
     composition,

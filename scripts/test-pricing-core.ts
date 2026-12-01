@@ -28,8 +28,8 @@ import {
   type ShopifyPricingPolicy,
   type ShopifyPricingProduct,
 } from "@/lib/pricing-core";
-import { planTargetLines, type LadderPrices } from "@/lib/mix";
-import { FLAVORS, PACK4_VARIANTS, SELLING_PLAN_BY_FREQUENCY } from "@/lib/seal-plans";
+import { ladderTotalCents, MAX_BOXES, planTargetLines, type LadderPrices } from "@/lib/mix";
+import { FLAVORS, PACK4_VARIANTS, REGISTRY_BOX_COUNTS, SELLING_PLAN_BY_FREQUENCY } from "@/lib/seal-plans";
 
 let failures = 0;
 
@@ -103,8 +103,8 @@ const ONE_BOX = LEMON.variantByBoxCount[1];
 
 /** Producto del sabor: SL30..SL180 con los precios dados para la caja suelta. */
 function flavorProduct(oneBox: string, compareAt: string | null, pct: number | ((i: number) => number)) {
-  const others = (["2", "3", "4", "5", "6"] as const).map((n) => ({
-    id: LEMON.variantByBoxCount[Number(n) as 2 | 3 | 4 | 5 | 6],
+  const others = REGISTRY_BOX_COUNTS.filter((n) => n > 1).map((n) => ({
+    id: LEMON.variantByBoxCount[n],
     price: "99.99",
     compareAtPrice: null,
   }));
@@ -130,8 +130,13 @@ function ladder(fp: ShopifyPricingProduct | null, pp: ShopifyPricingProduct | nu
 const ANTES = () => ladder(flavorProduct("28.35", "37.80", 0), packProduct("85.05", "151.20", 0));
 const DESPUES = () => ladder(flavorProduct("37.80", "37.80", 25), packProduct("113.40", "151.20", 25));
 
-const PER_BOX = [28.35, 56.7, 85.05, 85.05, 113.4, 141.75];
-const TACHADO = [37.8, 75.6, 113.4, 151.2, 189, 226.8];
+// 1..8 cajas (7 y 8 desde el 1-dic-2026: pack + 3 sueltas y dos packs, el mismo importe).
+const PER_BOX = [28.35, 56.7, 85.05, 85.05, 113.4, 141.75, 170.1, 170.1];
+const TACHADO = [37.8, 75.6, 113.4, 151.2, 189, 226.8, 264.6, 302.4];
+/** Compra única en la tienda, con el 3+1 de la tienda: la misma escalera sobre los precios
+ *  crudos de la variante (37,80 la caja, 113,40 el pack). No la enseña el portal; se fija
+ *  aquí para que el informe de precios salga del código y no de una cuenta a mano. */
+const COMPRA_UNICA = [37.8, 75.6, 113.4, 113.4, 151.2, 189, 226.8, 226.8];
 
 function run() {
   // ── Redondeo ──
@@ -163,8 +168,8 @@ function run() {
   check("antes: planes al 0%", antes.planPercentage === 0);
   check("antes: tachado caja 37,80 y pack 151,20", antes.oneBoxCompareCents === 3780 && antes.pack4CompareCents === 15120);
   const tAntes = pricingTable(antes);
-  check("antes: escalera 1..6", eq(tAntes.perBox, PER_BOX), JSON.stringify(tAntes.perBox));
-  check("antes: tachado 1..6", eq(tAntes.compareAtPerBox, TACHADO), JSON.stringify(tAntes.compareAtPerBox));
+  check("antes: escalera 1..8", eq(tAntes.perBox, PER_BOX), JSON.stringify(tAntes.perBox));
+  check("antes: tachado 1..8", eq(tAntes.compareAtPerBox, TACHADO), JSON.stringify(tAntes.compareAtPerBox));
 
   // ── DESPUÉS del cambio ──
   const despues = DESPUES();
@@ -173,8 +178,17 @@ function run() {
   check("después: precios crudos 37,80 y 113,40", despues.rawOneBoxCents === 3780 && despues.rawPack4Cents === 11340);
   check("después: tachado caja 37,80 y pack 151,20", despues.oneBoxCompareCents === 3780 && despues.pack4CompareCents === 15120);
   const tDespues = pricingTable(despues);
-  check("después: escalera 1..6 idéntica a antes", eq(tDespues.perBox, tAntes.perBox), JSON.stringify(tDespues.perBox));
-  check("después: tachado 1..6 idéntico a antes", eq(tDespues.compareAtPerBox, tAntes.compareAtPerBox), JSON.stringify(tDespues.compareAtPerBox));
+  check("después: escalera 1..8 idéntica a antes", eq(tDespues.perBox, tAntes.perBox), JSON.stringify(tDespues.perBox));
+  check("después: tachado 1..8 idéntico a antes", eq(tDespues.compareAtPerBox, tAntes.compareAtPerBox), JSON.stringify(tDespues.compareAtPerBox));
+  check("la tabla llega a MAX_BOXES (8) entradas", tDespues.perBox.length === MAX_BOXES && tDespues.compareAtPerBox.length === MAX_BOXES);
+  check("7 y 8 cajas cuestan lo mismo con plan: 170,10", tDespues.perBox[6] === 170.1 && tDespues.perBox[7] === 170.1);
+  check("8 cajas tachan dos packs (302,40), 7 tachan pack + 3 cajas (264,60)", tDespues.compareAtPerBox[7] === 302.4 && tDespues.compareAtPerBox[6] === 264.6);
+  // Compra única: la misma escalera sobre los precios crudos (37,80 / 113,40) del estado de hoy.
+  const compraUnica = Array.from({ length: MAX_BOXES }, (_, i) =>
+    ladderTotalCents(i + 1, { oneBoxCents: despues.rawOneBoxCents, pack4Cents: despues.rawPack4Cents }) / 100,
+  );
+  check("compra única 1..8 (3+1 de la tienda): 37,80 … 226,80", eq(compraUnica, COMPRA_UNICA), JSON.stringify(compraUnica));
+  check("compra única: 8 cajas (6 pagadas + 2 de regalo) = 226,80 = 7 cajas", compraUnica[7] === 226.8 && compraUnica[6] === 226.8);
 
   // Sin compareAt, el tachado es el precio crudo (nunca el descontado).
   const sinCompare = ladder(flavorProduct("37.80", null, 25), packProduct("113.40", null, 25));

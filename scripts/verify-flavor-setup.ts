@@ -22,6 +22,7 @@ import { resolve } from "node:path";
 import { config } from "dotenv";
 import {
   ALL_FLAVORS,
+  REGISTRY_BOX_COUNTS,
   SELLING_PLAN_BY_FREQUENCY,
 } from "../src/lib/seal-plans";
 
@@ -122,11 +123,13 @@ async function main() {
     }
     ok(`product found: "${product.title}"`);
 
-    // Variant existence + presence of all 6 box counts. Prices are recorded per box
-    // count so the cross-flavor parity check below can compare them.
+    // Variant existence + presence of all 6 box counts of the PER-FLAVOR registry (SL30..
+    // SL180). Not the shipment cap: since 2026-12-01 a shipment goes up to 8 boxes, written
+    // as pack + singles or two packs, so 7 and 8 have no per-flavor variant to check here.
+    // Prices are recorded per box count so the cross-flavor parity check below can compare them.
     const variantIds = new Set(product.variants.map((v) => String(v.id)));
-    for (let box = 1; box <= 6; box++) {
-      const vid = flavor.variantByBoxCount[box as 1 | 2 | 3 | 4 | 5 | 6];
+    for (const box of REGISTRY_BOX_COUNTS) {
+      const vid = flavor.variantByBoxCount[box];
       if (variantIds.has(vid)) {
         const v = product.variants.find((x) => String(x.id) === vid)!;
         ok(`box ${box}: variant ${vid} (SKU ${v.sku ?? "?"}, €${v.price})`);
@@ -169,7 +172,7 @@ async function main() {
   console.log("Cross-flavor price parity (the flavor mix depends on this)");
   const reference = ALL_FLAVORS[0];
   let parityChecked = 0;
-  for (let box = 1; box <= 6; box++) {
+  for (const box of REGISTRY_BOX_COUNTS) {
     const refPrice = priceByFlavorBox.get(`${reference.key}:${box}`);
     if (refPrice === undefined) continue;
     const divergent = ALL_FLAVORS.slice(1).flatMap((f) => {

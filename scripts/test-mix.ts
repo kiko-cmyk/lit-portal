@@ -4,16 +4,18 @@
  *   npx tsx scripts/test-mix.ts
  *
  * ESCALERA WEB (2026-08-22): 1-3 cajas = n × 28,35 · 4 = pack 3+1 a 85,05 ·
- * 5-6 = pack + sueltas (113,40 / 141,75). Todo a precio de catálogo. El bloque
- * importante es el exhaustivo de planTargetLines: para CADA composición alcanzable
- * de 1-2 sabores y 1-6 cajas comprueba que las líneas cuadran el tramo exacto, que
- * el pack lleva la variante de mezcla correcta y que las sueltas salen del sabor
- * con más cajas (empate → Lemon). Los modelos VIEJOS (variante por tramo, split
- * con precio custom) se siguen probando como LECTURA: contratos vivos los llevan
+ * 5-7 = pack + sueltas (113,40 / 141,75 / 170,10) · 8 = dos packs (170,10, desde el
+ * 1-dic-2026). Todo a precio de catálogo. El bloque importante es el exhaustivo de
+ * planTargetLines: para CADA composición alcanzable de 1-2 sabores y 1-8 cajas
+ * comprueba que las líneas cuadran el tramo exacto, que cada pack lleva la variante de
+ * mezcla correcta, que las sueltas salen del sabor con más cajas (empate → Lemon) y que
+ * dos packs iguales van en una sola línea ×2. Los modelos VIEJOS (variante por tramo,
+ * split con precio custom) se siguen probando como LECTURA: contratos vivos los llevan
  * y solo se reprecian cuando su dueño edita.
  */
 
 import {
+  asBoxCount,
   boxesForVariantQuantity,
   chargeTotalCents,
   compositionFromLines,
@@ -23,6 +25,7 @@ import {
   isMixed,
   ladderTotalCents,
   type LadderPrices,
+  MAX_BOXES,
   mixBoxCount,
   packSplit,
   planFromCurrentLines,
@@ -50,9 +53,12 @@ import {
 } from "../src/lib/seal-plans";
 import { boxCountFromOrderLines, compositionFromOrderLines } from "../src/lib/order-lines";
 
-/** La escalera web, en céntimos. 4 cajas cuestan lo mismo que 3: la 4ª es gratis. */
+/** La escalera web, en céntimos. 4 cajas cuestan lo mismo que 3 y 8 lo mismo que 7: la
+ *  caja que completa un pack es la gratis. */
 const LADDER: LadderPrices = { oneBoxCents: 2835, pack4Cents: 8505 };
-const TIER_NEW: Record<number, number> = { 1: 2835, 2: 5670, 3: 8505, 4: 8505, 5: 11340, 6: 14175 };
+const TIER_NEW: Record<number, number> = {
+  1: 2835, 2: 5670, 3: 8505, 4: 8505, 5: 11340, 6: 14175, 7: 17010, 8: 17010,
+};
 
 /** La escalera VIEJA (variantes por tramo), solo para fixtures de lectura legacy. */
 const TIER_OLD: Record<number, number> = { 1: 2835, 2: 5670, 3: 6793, 4: 9057, 5: 10395, 6: 12474 };
@@ -115,45 +121,83 @@ function appliedLines(lines: TargetLine[], firstItemId = 900): SubscriptionLine[
 
 // ── 0. ladderTotalCents: LA escalera, en un solo sitio ───────────────────────
 console.log("\n=== ladderTotalCents (escalera web) ===");
-for (let n = 1; n <= 6; n++) {
+eq(MAX_BOXES, 8, "el tope de cajas por envío es 8 (1-dic-2026)");
+for (let n = 1; n <= MAX_BOXES; n++) {
   eq(ladderTotalCents(n, LADDER), TIER_NEW[n], `escalera ${n} cajas = ${TIER_NEW[n]}c`);
 }
 eq(ladderTotalCents(3, LADDER), ladderTotalCents(4, LADDER), "3 y 4 cajas cuestan lo mismo: la 4ª es gratis");
+eq(ladderTotalCents(7, LADDER), ladderTotalCents(8, LADDER), "7 y 8 cajas cuestan lo mismo: la 8ª es gratis");
+eq(ladderTotalCents(7, LADDER), LADDER.pack4Cents + 3 * LADDER.oneBoxCents, "7 cajas = pack + 3 sueltas (170,10)");
+eq(ladderTotalCents(8, LADDER), 2 * LADDER.pack4Cents, "8 cajas = 2 packs (170,10), no pack + 4 sueltas (198,45)");
 throws(() => ladderTotalCents(0, LADDER), "0 cajas lanza");
-throws(() => ladderTotalCents(7, LADDER), "7 cajas lanza");
+throws(() => ladderTotalCents(9, LADDER), "9 cajas lanza (por encima del tope)");
 throws(() => ladderTotalCents(3, { oneBoxCents: 28.35, pack4Cents: 8505 }), "céntimos no enteros lanzan");
 throws(() => ladderTotalCents(3, { oneBoxCents: 0, pack4Cents: 8505 }), "precio 0 lanza");
 
 // ── 1. packSplit: reparto canónico pack ↔ sueltas ────────────────────────────
 console.log("\n=== packSplit (reparto canónico) ===");
 eq(packSplit([{ flavor: L, boxes: 3 }, { flavor: W, boxes: 2 }]),
-   { pack: [{ flavor: L, boxes: 2 }, { flavor: W, boxes: 2 }], singles: [{ flavor: L, boxes: 1 }] },
+   { packs: [[{ flavor: L, boxes: 2 }, { flavor: W, boxes: 2 }]], singles: [{ flavor: L, boxes: 1 }] },
    "3L+2W → pack 2L+2W + 1 suelta de Lemon (el sabor con más cajas)");
 eq(packSplit([{ flavor: L, boxes: 3 }, { flavor: W, boxes: 3 }]),
-   { pack: [{ flavor: W, boxes: 3 }, { flavor: L, boxes: 1 }], singles: [{ flavor: L, boxes: 2 }] },
+   { packs: [[{ flavor: W, boxes: 3 }, { flavor: L, boxes: 1 }]], singles: [{ flavor: L, boxes: 2 }] },
    "3L+3W → empate: las sueltas salen de Lemon → pack 1L+3W + SL30×2");
 eq(packSplit([{ flavor: L, boxes: 6 }]),
-   { pack: [{ flavor: L, boxes: 4 }], singles: [{ flavor: L, boxes: 2 }] },
+   { packs: [[{ flavor: L, boxes: 4 }]], singles: [{ flavor: L, boxes: 2 }] },
    "6L → pack 4L + SL30×2");
 eq(packSplit([{ flavor: L, boxes: 1 }, { flavor: W, boxes: 4 }]),
-   { pack: [{ flavor: W, boxes: 3 }, { flavor: L, boxes: 1 }], singles: [{ flavor: W, boxes: 1 }] },
+   { packs: [[{ flavor: W, boxes: 3 }, { flavor: L, boxes: 1 }]], singles: [{ flavor: W, boxes: 1 }] },
    "1L+4W → pack 1L+3W + W30×1");
 eq(packSplit([{ flavor: L, boxes: 2 }, { flavor: W, boxes: 2 }]),
-   { pack: [{ flavor: L, boxes: 2 }, { flavor: W, boxes: 2 }], singles: [] },
+   { packs: [[{ flavor: L, boxes: 2 }, { flavor: W, boxes: 2 }]], singles: [] },
    "4 cajas exactas → todo al pack, sin sueltas");
 eq(packSplit([{ flavor: L, boxes: 2 }, { flavor: W, boxes: 1 }]),
-   { pack: [], singles: [{ flavor: L, boxes: 2 }, { flavor: W, boxes: 1 }] },
+   { packs: [], singles: [{ flavor: L, boxes: 2 }, { flavor: W, boxes: 1 }] },
    "menos de 4 cajas → sin pack");
-// Propiedad de estabilidad: pasar de 5 a 6 manteniendo el dominante conserva la
-// variante del pack (el cambio será un edit de cantidad, no un swap).
-eq(packSplit([{ flavor: L, boxes: 3 }, { flavor: W, boxes: 2 }]).pack,
-   packSplit([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 2 }]).pack,
+// 7 cajas (1-dic-2026): un pack + 3 sueltas, con la misma regla de las sueltas.
+eq(packSplit([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 2 }]),
+   { packs: [[{ flavor: L, boxes: 2 }, { flavor: W, boxes: 2 }]], singles: [{ flavor: L, boxes: 3 }] },
+   "5L+2W (7) → pack 2L+2W + SL30×3");
+eq(packSplit([{ flavor: L, boxes: 7 }]),
+   { packs: [[{ flavor: L, boxes: 4 }]], singles: [{ flavor: L, boxes: 3 }] },
+   "7L → pack 4L + SL30×3");
+// 8 cajas: DOS packs y ninguna suelta. El primero se llena con el dominante.
+eq(packSplit([{ flavor: L, boxes: 8 }]),
+   { packs: [[{ flavor: L, boxes: 4 }], [{ flavor: L, boxes: 4 }]], singles: [] },
+   "8L → 4L + 4L (planTargetLines los junta en PACK4-4L ×2)");
+eq(packSplit([{ flavor: L, boxes: 6 }, { flavor: W, boxes: 2 }]),
+   { packs: [[{ flavor: L, boxes: 4 }], [{ flavor: L, boxes: 2 }, { flavor: W, boxes: 2 }]], singles: [] },
+   "6L+2W (8) → 4L + 2L2W");
+eq(packSplit([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 3 }]),
+   { packs: [[{ flavor: L, boxes: 4 }], [{ flavor: W, boxes: 3 }, { flavor: L, boxes: 1 }]], singles: [] },
+   "5L+3W (8) → 4L + 1L3W");
+eq(packSplit([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 4 }]),
+   { packs: [[{ flavor: L, boxes: 4 }], [{ flavor: W, boxes: 4 }]], singles: [] },
+   "4L+4W (8) → 4L + 4W (empate: Lemon primero)");
+eq(packSplit([{ flavor: L, boxes: 3 }, { flavor: W, boxes: 3 }, { flavor: P, boxes: 2 }]),
+   { packs: [[{ flavor: L, boxes: 3 }, { flavor: W, boxes: 1 }], [{ flavor: W, boxes: 2 }, { flavor: P, boxes: 2 }]], singles: [] },
+   "3L+3W+2P (8) → 3L1W + 2W2P");
+// Propiedad de estabilidad: pasar de 5 a 6, y de 6 a 7, manteniendo el dominante conserva
+// la variante del pack (el cambio será un edit de cantidad, no un swap).
+eq(packSplit([{ flavor: L, boxes: 3 }, { flavor: W, boxes: 2 }]).packs,
+   packSplit([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 2 }]).packs,
    "5→6 con el mismo dominante: misma variante de pack");
+eq(packSplit([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 2 }]).packs,
+   packSplit([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 2 }]).packs,
+   "6→7 con el mismo dominante: misma variante de pack");
+// Y de 7 a 8 el pack que había sigue estando (el nuevo se añade, las sueltas se van).
+ok(packSplit([{ flavor: L, boxes: 6 }, { flavor: W, boxes: 2 }]).packs
+     .some((p) => sameComposition(p, packSplit([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 2 }]).packs[0])),
+   "7→8 con el mismo dominante: el pack de las 7 sigue entre los 2 de las 8");
+// Cambiar la mezcla de 8 cajas con un dominante de 4+ conserva el pack puro.
+ok([[6, 2], [5, 3], [4, 4]].every(([l, w]) =>
+     sameComposition(packSplit([{ flavor: L, boxes: l }, { flavor: W, boxes: w }]).packs[0], [{ flavor: L, boxes: 4 }])),
+   "8 cajas 6L2W → 5L3W → 4L4W: el PACK4-4L se queda, solo cambia el otro pack");
 
 // ── 2. planTargetLines: exhaustivo sobre la escalera web ─────────────────────
 console.log("\n=== planTargetLines (exhaustivo, escalera web) ===");
 const allCompositions: FlavorComposition[][] = [];
-for (let n = 1; n <= 6; n++) {
+for (let n = 1; n <= MAX_BOXES; n++) {
   allCompositions.push([{ flavor: L, boxes: n }], [{ flavor: W, boxes: n }]);
   for (const [a, b] of partitions(n, 2)) {
     allCompositions.push([{ flavor: L, boxes: a }, { flavor: W, boxes: b }]);
@@ -165,10 +209,13 @@ for (const mix of allCompositions) {
   const plan = planTargetLines(mix, LADDER);
   eq(plan.totalCents, TIER_NEW[n], `${label}: cobra el tramo exacto ${TIER_NEW[n]}c`);
   eq(plan.residualCents, 0, `${label}: residual 0 (todo catálogo)`);
+  eq(plan.boxCount, n, `${label}: boxCount del plan = ${n}`);
   ok(plan.lines.every((l) => Number.isInteger(l.unitPriceCents) && l.unitPriceCents > 0),
      `${label}: precios enteros positivos`);
   ok(sameComposition(targetComposition(plan.lines), mix),
      `${label}: las líneas reconstruyen la composición pedida`);
+  ok(new Set(plan.lines.map((l) => l.variantId)).size === plan.lines.length,
+     `${label}: ninguna variante en dos líneas (sería la firma de un duplicado)`);
   const packLines = plan.lines.filter((l) => l.productId === PACK4_PRODUCT_ID);
   if (n < 4) {
     eq(packLines.length, 0, `${label}: sin pack por debajo de 4 cajas`);
@@ -177,18 +224,28 @@ for (const mix of allCompositions) {
     ok(plan.lines.every((l) => l.unitPriceCents === LADDER.oneBoxCents),
        `${label}: 1 caja a 28,35 de catálogo`);
   } else {
-    eq(packLines.length, 1, `${label}: exactamente UNA línea de pack`);
-    const pk = packLines[0];
-    eq(pk.quantity, 1, `${label}: pack qty 1`);
-    eq(pk.unitPriceCents, LADDER.pack4Cents, `${label}: pack a 85,05`);
-    eq(mixBoxCount(pk.composition ?? []), 4, `${label}: la composición del pack suma 4`);
-    const def = pack4VariantForComposition(pk.composition ?? []);
-    eq(def?.variantId, pk.variantId, `${label}: variante de mezcla correcta`);
-    eq(def?.sku, pk.sku, `${label}: SKU PACK4-* real (Hive lo descompone)`);
+    const packs = Math.floor(n / 4);
+    eq(packLines.reduce((s, l) => s + l.quantity, 0), packs, `${label}: ${packs} pack(s) en total`);
+    ok(packLines.length >= 1 && packLines.length <= packs, `${label}: entre 1 y ${packs} línea(s) de pack`);
+    for (const pk of packLines) {
+      eq(pk.unitPriceCents, LADDER.pack4Cents, `${label}: pack a 85,05 por unidad`);
+      eq(pk.boxes, 4 * pk.quantity, `${label}: el pack lleva 4 cajas por unidad`);
+      eq(mixBoxCount(pk.composition ?? []), 4 * pk.quantity, `${label}: la composición del pack suma 4 × quantity`);
+      // La variante es la de la mezcla de UNA unidad (la composición de la línea es × quantity).
+      const perUnit = (pk.composition ?? []).map((c) => ({ flavor: c.flavor, boxes: c.boxes / pk.quantity }));
+      const def = pack4VariantForComposition(perUnit);
+      eq(def?.variantId, pk.variantId, `${label}: variante de mezcla correcta`);
+      eq(def?.sku, pk.sku, `${label}: SKU PACK4-* real (Hive lo descompone)`);
+    }
     const singles = plan.lines.filter((l) => l.productId !== PACK4_PRODUCT_ID);
-    eq(singles.reduce((s, l) => s + l.boxes, 0), n - 4, `${label}: sueltas = n − 4`);
+    eq(singles.reduce((s, l) => s + l.boxes, 0), n % 4, `${label}: sueltas = n mod 4`);
     ok(singles.every((l) => l.variantId === FLAVORS[l.flavor].variantByBoxCount[1]),
        `${label}: sueltas en variante de 1 caja`);
+    // 8 cajas de UN sabor = los dos packs son iguales: UNA línea con quantity 2.
+    if (n === 8 && mix.length === 1) {
+      eq(packLines.length, 1, `${label}: dos packs iguales en UNA línea`);
+      eq(packLines[0].quantity, 2, `${label}: esa línea con quantity 2`);
+    }
   }
   // Idempotencia del retry: aplicar el target y volver a diffear es noop.
   ok(diffLines(appliedLines(plan.lines), plan.lines).noop, `${label}: retry = noop`);
@@ -212,7 +269,29 @@ const p21 = planTargetLines([{ flavor: L, boxes: 2 }, { flavor: W, boxes: 1 }], 
 eq(p21.lines.map((l) => `${l.sku}x${l.quantity}@${(l.unitPriceCents / 100).toFixed(2)}`),
    ["SL30x2@28.35", "W30x1@28.35"], "2L+1W → catálogo puro (desaparecen 22,64/22,65)");
 
+// 7 y 8 cajas (1-dic-2026).
+const fmtLines = (p: { lines: TargetLine[] }) =>
+  p.lines.map((l) => `${l.sku}x${l.quantity}@${(l.unitPriceCents / 100).toFixed(2)}`);
+const p7L = planTargetLines([{ flavor: L, boxes: 7 }], LADDER);
+eq(fmtLines(p7L), ["PACK4-4Lx1@85.05", "SL30x3@28.35"], "7L → PACK4-4L + SL30×3 = 170,10");
+eq(p7L.totalCents, 17010, "7 cajas: 170,10");
+const p52 = planTargetLines([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 2 }], LADDER);
+eq(fmtLines(p52), ["PACK4-2L2Wx1@85.05", "SL30x3@28.35"], "5L+2W → PACK4-2L2W + SL30×3");
+const p8L = planTargetLines([{ flavor: L, boxes: 8 }], LADDER);
+eq(fmtLines(p8L), ["PACK4-4Lx2@85.05"], "8L → UNA línea PACK4-4L ×2 (como la crea el checkout)");
+eq(p8L.totalCents, 17010, "8 cajas: 170,10 (2 packs), no 198,45 (pack + 4 sueltas)");
+eq(p8L.lines[0].boxes, 8, "8L: la línea ×2 lleva 8 cajas");
+eq(p8L.lines[0].composition, [{ flavor: L, boxes: 8 }], "8L: composición de la línea × quantity, como getLines");
+eq(p8L.shape, "packed", "8 cajas de un sabor: shape packed");
+const p44 = planTargetLines([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 4 }], LADDER);
+eq(fmtLines(p44), ["PACK4-4Lx1@85.05", "PACK4-4Wx1@85.05"], "4L+4W → PACK4-4L + PACK4-4W");
+const p251 = planTargetLines([{ flavor: L, boxes: 2 }, { flavor: W, boxes: 5 }, { flavor: P, boxes: 1 }], LADDER);
+eq(fmtLines(p251), ["PACK4-4Wx1@85.05", "PACK4-2L1W1Px1@85.05"],
+   "2L+5W+1P (la mezcla del ejemplo de la landing) → PACK4-4W + PACK4-2L1W1P, 170,10");
+eq(p251.totalCents, 17010, "2L+5W+1P: 170,10");
+
 throws(() => planTargetLines([{ flavor: L, boxes: 9 }], LADDER), "9 cajas lanza");
+throws(() => planTargetLines([{ flavor: L, boxes: 12 }], LADDER), "12 cajas lanza");
 throws(() => planTargetLines([{ flavor: L, boxes: 3 }], { oneBoxCents: 0, pack4Cents: 8505 }),
        "precios inválidos lanzan");
 
@@ -262,8 +341,14 @@ eq((validateMix([{ flavor: L, boxes: -1 }]) as { code: string }).code,
    "mix_not_integer", "cajas negativas rechazado");
 eq((validateMix([{ flavor: L, boxes: 1 }, { flavor: L, boxes: 2 }]) as { code: string }).code,
    "mix_duplicate_flavor", "sabor duplicado rechazado");
-eq((validateMix([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 3 }]) as { code: string }).code,
-   "mix_box_count_out_of_range", "suma 7 rechazada");
+const siete = validateMix([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 3 }]);
+ok(siete.ok && mixBoxCount(siete.mix) === 7, "suma 7 válida desde el 1-dic-2026");
+const ocho = validateMix([{ flavor: W, boxes: 5 }, { flavor: L, boxes: 2 }, { flavor: P, boxes: 1 }]);
+ok(ocho.ok && mixBoxCount(ocho.mix) === 8, "suma 8 válida (la mezcla de 8 de la landing)");
+eq((validateMix([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 4 }]) as { code: string }).code,
+   "mix_box_count_out_of_range", "suma 9 rechazada (por encima del tope de 8)");
+eq((validateMix([{ flavor: L, boxes: 12 }]) as { code: string }).code,
+   "mix_box_count_out_of_range", "12 cajas de un sabor rechazadas");
 const dropped = validateMix([{ flavor: L, boxes: 3 }, { flavor: W, boxes: 0 }]);
 ok(dropped.ok && dropped.mix.length === 1 && !isMixed(dropped.mix),
    "un cero se descarta y queda composición pura");
@@ -273,7 +358,7 @@ ok(!validateMix(hostile).ok, "__proto__ como sabor rechazado");
 // ── 6. resplitOnBoxChange ─────────────────────────────────────────────────────
 console.log("\n=== resplitOnBoxChange ===");
 const base: FlavorComposition[] = [{ flavor: L, boxes: 2 }, { flavor: W, boxes: 1 }];
-for (let target = 1; target <= 6; target++) {
+for (let target = 1; target <= MAX_BOXES; target++) {
   const r = resplitOnBoxChange(base, target);
   eq(mixBoxCount(r), target, `resplit 2L+1W → ${target}: suma ${target}`);
   ok(r.every((c) => c.boxes >= 1), `resplit → ${target}: ninguna línea a 0`);
@@ -282,6 +367,11 @@ for (let target = 1; target <= 6; target++) {
 }
 eq(resplitOnBoxChange(base, 1), [{ flavor: L, boxes: 1 }], "resplit → 1 caja queda puro (limón, el mayoritario)");
 eq(resplitOnBoxChange(base, 6), [{ flavor: L, boxes: 4 }, { flavor: W, boxes: 2 }], "resplit 2L+1W → 6 = 4L+2W");
+eq(resplitOnBoxChange(base, 8), [{ flavor: L, boxes: 5 }, { flavor: W, boxes: 3 }], "resplit 2L+1W → 8 = 5L+3W");
+eq(resplitOnBoxChange([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 2 }], 8),
+   [{ flavor: L, boxes: 6 }, { flavor: W, boxes: 2 }], "resplit 5L+2W (7) → 8 = 6L+2W");
+eq(resplitOnBoxChange([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 4 }], 6),
+   [{ flavor: L, boxes: 3 }, { flavor: W, boxes: 3 }], "resplit 4L+4W (8) → 6 = 3L+3W");
 eq(resplitOnBoxChange(base, 3), base, "resplit al mismo total es identidad");
 const three: FlavorComposition[] = [{ flavor: L, boxes: 3 }, { flavor: W, boxes: 2 }];
 eq(mixBoxCount(resplitOnBoxChange(three, 2)), 2, "resplit 3L+2W → 2 suma 2");
@@ -355,6 +445,79 @@ const dF = diffLines(dupes, to4.lines);
 eq(dF.removes, [12], "pack duplicado: la línea extra se elimina");
 eq(dF.adds.length, 0, "pack duplicado: la primera se reutiliza");
 
+// ── 7 y 8 cajas (1-dic-2026) ──
+const PACK_4L = "65636234625373";
+const PACK_4W = "65636234756445";
+const PACK_2L2W = "65636234690909";
+const PACK_3W1P = "65753051627869";
+const PACK_1L3W = "65636234723677";
+
+// (g) 6 → 7 con el mismo dominante: solo sube la cantidad de las sueltas.
+const cur6 = appliedLines(to6.lines, 400);
+const to7 = planTargetLines([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 2 }], LADDER);
+const dG = diffLines(cur6, to7.lines);
+eq(dG.adds.length + dG.removes.length, 0, "6→7 mismo dominante: sin add/remove");
+eq(dG.edits.map((e) => `${e.itemId}:${e.quantity}`), ["401:3"], "6→7: la suelta pasa de 2 a 3");
+
+// (h) 7L → 8L: el pack pasa a ×2 EN SITIO (mismo item id) y se quitan las sueltas. Sin add.
+const cur7L = appliedLines(planTargetLines([{ flavor: L, boxes: 7 }], LADDER).lines, 500);
+const dH = diffLines(cur7L, planTargetLines([{ flavor: L, boxes: 8 }], LADDER).lines);
+eq(dH.adds.length, 0, "7L→8L: sin add");
+eq(dH.edits.map((e) => `${e.itemId}:${e.quantity}@${e.unitPrice}`), ["500:2@85.05"], "7L→8L: el pack sube a ×2 en sitio");
+eq(dH.removes, [501], "7L→8L: se quitan las 3 sueltas");
+
+// (i) 8L → 7L: al revés, el pack baja a ×1 en sitio y se AÑADEN las 3 sueltas.
+const cur8L = appliedLines(planTargetLines([{ flavor: L, boxes: 8 }], LADDER).lines, 600);
+const dI = diffLines(cur8L, planTargetLines([{ flavor: L, boxes: 7 }], LADDER).lines);
+eq(dI.edits.map((e) => `${e.itemId}:${e.quantity}`), ["600:1"], "8L→7L: el pack baja a ×1 en sitio");
+eq(dI.adds.map((a) => `${a.sku}x${a.quantity}`), ["SL30x3"], "8L→7L: se añaden las 3 sueltas");
+eq(dI.removes.length, 0, "8L→7L: no se quita nada");
+
+// (j) 7 → 8 con mezcla (5L+2W → 6L+2W): el PACK4-2L2W se queda; entra un PACK4-4L y se van las sueltas.
+const cur52 = appliedLines(p52.lines, 650);
+const dJ = diffLines(cur52, planTargetLines([{ flavor: L, boxes: 6 }, { flavor: W, boxes: 2 }], LADDER).lines);
+eq(dJ.adds.map((a) => a.sku), ["PACK4-4L"], "7→8 (5L2W→6L2W): un add, el PACK4-4L");
+eq(dJ.removes, [651], "7→8: se quitan las sueltas");
+eq(dJ.edits.length, 0, "7→8: el PACK4-2L2W no se toca");
+
+// (k) cambio de mezcla DENTRO de 8 cajas (6L2W → 5L3W): el PACK4-4L se queda, se cambia el otro.
+const cur62 = appliedLines(planTargetLines([{ flavor: L, boxes: 6 }, { flavor: W, boxes: 2 }], LADDER).lines, 700);
+const dK = diffLines(cur62, planTargetLines([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 3 }], LADDER).lines);
+eq(dK.adds.map((a) => a.sku), ["PACK4-1L3W"], "8 cajas 6L2W→5L3W: un add");
+eq(dK.removes, [701], "8 cajas 6L2W→5L3W: se quita el PACK4-2L2W");
+eq(dK.edits.length, 0, "8 cajas 6L2W→5L3W: el PACK4-4L no se toca");
+
+// (l) LAS SUBS DE 8 DE LA LANDING. Dos líneas PACK4 de mezclas distintas, o una ×2.
+const landing2 = [packLine(800, PACK_2L2W, 1, "85.05"), packLine(801, PACK_3W1P, 1, "85.05")];
+eq(compositionFromLines(landing2), [{ flavor: W, boxes: 5 }, { flavor: L, boxes: 2 }, { flavor: P, boxes: 1 }],
+   "landing PACK4-2L2W + PACK4-3W1P: 5W + 2L + 1P");
+eq(mixBoxCount(compositionFromLines(landing2)), 8, "landing 2 packs: 8 cajas");
+eq(chargeTotalCents(landing2), 17010, "landing 2 packs: cobra 170,10, el tramo de 8");
+ok(diffLines(landing2, planFromCurrentLines(landing2).lines).noop,
+   "landing 2 packs: un cambio de solo frecuencia (espejo) no toca las líneas");
+// Su reparto no es el canónico (4W + 2L1W1P), pero eso solo importa si cambia la mezcla:
+// con la MISMA composición la ruta usa el espejo, así que no reescribe nada por ser "otra forma".
+ok(sameComposition(compositionFromLines(landing2), targetComposition(p251.lines)),
+   "landing 2 packs: misma composición que el canónico de 2L+5W+1P (otra forma, mismo contenido)");
+const landing1 = [packLine(810, PACK_4L, 2, "85.05")];
+eq(compositionFromLines(landing1), [{ flavor: L, boxes: 8 }], "landing PACK4-4L ×2: 8 de limón");
+ok(diffLines(landing1, p8L.lines).noop, "landing PACK4-4L ×2: ES el canónico de 8L, diff noop");
+// Cambio de sabor de la ×2 (8L → 8W): un add del PACK4-4W ×2 y un remove; nada más.
+const dL = diffLines(landing1, planTargetLines([{ flavor: W, boxes: 8 }], LADDER).lines);
+eq(dL.adds.map((a) => `${a.sku}x${a.quantity}`), ["PACK4-4Wx2"], "8L→8W: un add PACK4-4W ×2");
+eq(dL.adds[0]?.variantId, PACK_4W, "8L→8W: la variante del PACK4-4W de suscripción");
+eq(dL.removes, [810], "8L→8W: un remove del PACK4-4L ×2");
+// Dos líneas de la MISMA variante (no ×2): el diff contra el canónico edita una y quita la otra.
+const dupe8 = [packLine(820, PACK_4L, 1, "85.05"), packLine(821, PACK_4L, 1, "85.05")];
+const dM = diffLines(dupe8, p8L.lines);
+eq(dM.edits.map((e) => `${e.itemId}:${e.quantity}`), ["820:2"], "PACK4-4L en dos líneas: una pasa a ×2");
+eq(dM.removes, [821], "PACK4-4L en dos líneas: la otra se quita");
+// Un PACK4 de más no se cuela como "8 cajas" si las variantes no son las del objetivo:
+// 4L + 4W pedido, 4L + 1L3W vivo → add 4W, remove 1L3W.
+const dN = diffLines([packLine(830, PACK_4L, 1, "85.05"), packLine(831, PACK_1L3W, 1, "85.05")], p44.lines);
+eq(dN.adds.map((a) => a.sku), ["PACK4-4W"], "8 cajas 5L3W→4L4W: add del PACK4-4W");
+eq(dN.removes, [831], "8 cajas 5L3W→4L4W: remove del PACK4-1L3W");
+
 // ── 8. planFromCurrentLines: el contrato del camino solo-frecuencia ──────────
 console.log("\n=== planFromCurrentLines (solo-frecuencia = espejo, diff noop) ===");
 const freqOnlyFixtures: Array<[string, SubscriptionLine[]]> = [
@@ -363,6 +526,9 @@ const freqOnlyFixtures: Array<[string, SubscriptionLine[]]> = [
   ["legacy SL120 @90.57", [line(24, L, 4, 1, "90.57")]],
   ["PACK4 migrado 3L+1W @85.05", [packLine(25, "65636234658141", 1, "85.05")]],
   ["modelo nuevo 5 cajas (pack+suelta)", cur5],
+  ["landing 8 cajas, dos PACK4 distintos", landing2],
+  ["landing 8 cajas, PACK4-4L ×2", landing1],
+  ["modelo nuevo 7 cajas (pack + 3 sueltas)", cur7L],
 ];
 for (const [label, lines] of freqOnlyFixtures) {
   const mirror = planFromCurrentLines(lines);
@@ -405,10 +571,24 @@ eq(mixBoxCount(compositionFromLines(f14924018)), 6, "sub 14924018: 6 cajas");
 eq(compositionLabel(compositionFromLines(f14924018)), "3× Lemon · 3× Watermelon",
    "sub 14924018: etiqueta 3+3");
 
-// 12918887: SL120 duplicado = corrupta, 8 cajas > 6
+// 12918887: SL120 duplicado = corrupta. Suma 8 cajas: hasta el 1-dic-2026 eso era "fuera
+// de rango"; desde entonces 8 cabe, y lo que la delata es la MISMA variante en dos líneas
+// (lineAnomaly, test-plan-change-safety.ts), no el número de cajas.
 const f12918887 = [line(30774797, L, 4, 1, "90.57"), line(30774811, L, 4, 1, "90.57")];
-eq(mixBoxCount(compositionFromLines(f12918887)), 8, "sub 12918887 (corrupta): suma 8 cajas, fuera de rango");
+eq(mixBoxCount(compositionFromLines(f12918887)), 8, "sub 12918887 (corrupta): suma 8 cajas");
 eq(chargeTotalCents(f12918887), 18114, "sub 12918887: cobra 181.14 (el doble de 90.57)");
+
+// Las subs de más de 8 cajas se siguen leyendo enteras (el recorte es de getBoxCount, no
+// de la lectura): 9 (SL90×3), 12 (SL90×4) y 24.
+eq(mixBoxCount(compositionFromLines([line(1797, L, 3, 3, "67.93")])), 9, "SL90×3: 9 cajas");
+eq(mixBoxCount(compositionFromLines([line(2044, L, 3, 4, "67.93")])), 12, "SL90×4: 12 cajas");
+eq(mixBoxCount(compositionFromLines([packLine(5022, PACK_4L, 6, "85.05")])), 24,
+   "24 cajas en una línea (forma supuesta, PACK4 ×6): se leen las 24");
+
+// asBoxCount es el registro de variantes POR SABOR (1..6), no el tope del envío.
+eq(asBoxCount(6), 6, "asBoxCount(6): la SL180 existe");
+eq(asBoxCount(7), null, "asBoxCount(7): null, 7 cajas no tienen variante por sabor (son pack + 3)");
+eq(asBoxCount(8), null, "asBoxCount(8): null, 8 cajas son dos packs");
 
 // PACK4 migrado (los 35 contratos): UNA línea de la variante de mezcla a 85,05.
 const fPack = [packLine(31000001, "65636234658141", 1, "85.05")];
@@ -444,6 +624,37 @@ const healPack = diffLines(stompedPack, planTargetLines(compositionFromLines(sto
 eq(healPack.adds.length + healPack.removes.length, 0, "pack pisado: sin add/remove");
 eq(healPack.edits.map((e) => `${e.itemId}@${e.unitPrice}`), ["521@85.05"],
    "pack pisado: un edit que restaura 85,05");
+
+// (d) 8 cajas de la landing A CATÁLOGO: cobran el tramo de 8 (170,10), nada que curar.
+eq(chargeTotalCents(landing2), ladderTotalCents(8, LADDER), "landing 2 packs: exactamente el tramo de 8");
+eq(chargeTotalCents(landing1), ladderTotalCents(8, LADDER), "landing ×2: exactamente el tramo de 8");
+// (e) 8 cajas con los dos packs pisados a 113,40 (compra única): su forma no es la canónica
+// (diff con add/remove), así que el cron va por repriceInPlace, que baja EN SITIO, sin
+// tocar variantes, y cada pack se queda en 85,05, nunca por encima.
+{
+  const stomped = [packLine(840, PACK_2L2W, 1, "113.40"), packLine(841, PACK_3W1P, 1, "113.40")];
+  const d = diffLines(stomped, planTargetLines(compositionFromLines(stomped), LADDER).lines);
+  ok(d.adds.length > 0 && d.removes.length > 0, "landing pisada: otra forma que la canónica → no se cura con el catálogo");
+  const r = repriceInPlace(stomped, ladderTotalCents(8, LADDER), LADDER);
+  eq(r !== null, true, "landing pisada: repriceInPlace propone");
+  eq(r!.totalCents, 17010, "landing pisada: baja a 170,10 exacto");
+  eq(r!.edits.map((e) => `${e.itemId}@${e.unitPriceCents}`), ["840@8505", "841@8505"], "landing pisada: cada pack a 85,05");
+  eq(r!.raisesAnyLine, false, "landing pisada: ninguna línea sube");
+}
+// (f) PACK4-4L ×2 pisado: la línea ×2 se cura por UNIDAD (85,05 × 2), no a 42,53.
+{
+  const stomped = [packLine(850, PACK_4L, 2, "113.40")];
+  const d = diffLines(stomped, p8L.lines);
+  eq(d.adds.length + d.removes.length, 0, "×2 pisada: misma forma que el canónico, solo edits");
+  eq(d.edits.map((e) => `${e.itemId}:${e.quantity}@${e.unitPrice}`), ["850:2@85.05"], "×2 pisada: un edit a 85,05 por unidad");
+  const r = repriceInPlace(stomped, 17010, LADDER);
+  eq(r!.edits.map((e) => `${e.quantity}@${e.unitPriceCents}`), ["2@8505"], "×2 pisada en sitio: 85,05 por unidad, quantity 2");
+}
+// (g) 8 cajas POR DEBAJO del catálogo (una promo en la línea): actual < expected, no se toca.
+ok(chargeTotalCents([packLine(860, PACK_4L, 2, "76.55")]) < ladderTotalCents(8, LADDER),
+   "8 cajas a 153,10: por debajo del tramo, el cron no la toca (nunca sube)");
+eq(repriceInPlace([packLine(860, PACK_4L, 2, "76.55")], 17010, LADDER), null,
+   "8 cajas por debajo: repriceInPlace no propone nada (solo baja)");
 
 // ── 12. Downstream: pedidos web (email de confirmación y Drops) ───────────────
 console.log("\n=== downstream: order-lines y Drops ===");
@@ -770,6 +981,86 @@ console.log("\n=== planPreservingCharge ===");
   eq(peor, -1, `barrido 4 sabores: el peor desvio es exactamente 1 centimo a favor del cliente (fue ${peor})`);
 }
 
+// 7 Y 8 CAJAS (1-dic-2026): "mismas cajas = mismo precio" también con dos packs. Un cambio
+// de sabor o de mezcla con 7 u 8 cajas conserva lo que paga, por debajo o por encima del
+// catálogo, y nunca escribe un pack por encima de su precio de venta al preservar a la baja.
+{
+  // 8L con un contrato por debajo (153,10): UNA línea ×2, precio por UNIDAD.
+  const r8L = planPreservingCharge([{ flavor: W, boxes: 8 }], LADDER, 15310)!;
+  eq(r8L.totalCents, 15310, "8 cajas 8L→8W a 153,10: conserva 153,10 exacto");
+  eq(r8L.lines.map((l) => `${l.sku}x${l.quantity}@${l.unitPriceCents}`), ["PACK4-4Wx2@7655"],
+     "8 cajas a 153,10: PACK4-4W ×2 a 76,55 por unidad (no 38,27 por 'caja')");
+  // Impar: con una sola línea ×2 el céntimo que sobra no cabe. Un céntimo menos, nunca más.
+  eq(planPreservingCharge([{ flavor: W, boxes: 8 }], LADDER, 15311)!.totalCents, 15310,
+     "8 cajas ×2 a 153,11: escribe 153,10 (un céntimo a favor del cliente)");
+  // Dos líneas: el céntimo sí cabe.
+  eq(planPreservingCharge([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 4 }], LADDER, 15311)!.totalCents, 15311,
+     "8 cajas 4L+4W a 153,11: clava 153,11");
+  // La mezcla de la landing, de una mezcla a otra con las mismas 8 cajas y al catálogo:
+  // el catálogo ya es su importe, no hay nada que preservar (el route ni llama).
+  eq(planTargetLines([{ flavor: L, boxes: 4 }, { flavor: P, boxes: 4 }], LADDER).totalCents, chargeTotalCents(landing2),
+     "landing 2 packs → otra mezcla de 8: el catálogo de 8 es su mismo importe (170,10)");
+  // Por encima del catálogo (un contrato viejo de 8, p. ej. SL120 ×2 a 181,14): se conserva.
+  eq(planPreservingCharge([{ flavor: L, boxes: 4 }, { flavor: W, boxes: 4 }], LADDER, 18114)!.totalCents, 18114,
+     "8 cajas a 181,14 (por encima): conserva 181,14, no baja a 170,10 por cambiar de sabor");
+  // 7 cajas (pack + 3 sueltas) a 150,00: proporcional, el pack a 75,00 y las sueltas a 25,00.
+  const r7 = planPreservingCharge([{ flavor: L, boxes: 5 }, { flavor: W, boxes: 2 }], LADDER, 15000)!;
+  eq(r7.totalCents, 15000, "7 cajas a 150,00: conserva 150,00");
+  eq(r7.lines.map((l) => `${l.sku}x${l.quantity}@${l.unitPriceCents}`), ["PACK4-2L2Wx1@7500", "SL30x3@2500"],
+     "7 cajas a 150,00: pack 75,00 + 3 sueltas a 25,00 (la forma del 3+1 se mantiene)");
+  // Idempotencia también con la línea ×2.
+  const a = planPreservingCharge([{ flavor: W, boxes: 8 }], LADDER, 15311)!;
+  const b = planPreservingCharge([{ flavor: W, boxes: 8 }], LADDER, a.totalCents)!;
+  eq(b.totalCents, a.totalCents, "8 cajas ×2: la segunda pasada no baja el precio");
+}
+
+// BARRIDO EXHAUSTIVO DE 7 Y 8 CAJAS con los 4 sabores: las 285 composiciones (120 de 7 y
+// 165 de 8) contra importes por debajo y por encima del catálogo (170,10), pares e impares.
+// Los mismos invariantes que el barrido de 1-6: jamás por encima de lo que paga hoy, y al
+// preservar a la baja ninguna línea por encima de su catálogo. Y nunca null: un null aquí
+// sería un 409 price_preserve_unavailable para un cliente que solo cambia de sabor.
+{
+  const k = FLAVOR_KEYS.length;
+  function* repartos(n: number, from: number): Generator<number[]> {
+    if (from === k - 1) { yield [n]; return; }
+    for (let x = n; x >= 0; x--) for (const rest of repartos(n - x, from + 1)) yield [x, ...rest];
+  }
+  const IMPORTES = [15310, 15311, 16000, 17009, 18114, 19000];
+  let composiciones = 0;
+  let casos = 0;
+  let aplican = 0;
+  let subidas = 0;
+  let sobreCatalogo = 0;
+  let peor = 0;
+  for (let n = 7; n <= 8; n++) {
+    for (const counts of repartos(n, 0)) {
+      const mix = FLAVOR_KEYS.map((f, i) => ({ flavor: f, boxes: counts[i] })).filter((x) => x.boxes > 0);
+      composiciones++;
+      const cat = planTargetLines(mix, LADDER);
+      for (const live of IMPORTES) {
+        casos++;
+        const r = planPreservingCharge(mix, LADDER, live);
+        if (!r) continue;
+        aplican++;
+        if (r.totalCents > live) subidas++;
+        peor = Math.min(peor, r.totalCents - live);
+        if (live < cat.totalCents) {
+          for (const l of r.lines) {
+            const c = cat.lines.find((x) => x.variantId === l.variantId)!;
+            if (l.unitPriceCents > c.unitPriceCents) sobreCatalogo++;
+          }
+        }
+      }
+    }
+  }
+  eq(composiciones, 285, "barrido 7-8: 285 composiciones con 4 sabores");
+  eq(casos, 285 * IMPORTES.length, "barrido 7-8: cada composición contra cada importe");
+  eq(aplican, casos, "barrido 7-8: TODAS preservan (ningún null, ningún 409 por cambiar de sabor)");
+  eq(subidas, 0, "barrido 7-8: CERO suben el precio");
+  eq(sobreCatalogo, 0, "barrido 7-8: CERO líneas por encima de su catálogo al preservar a la baja");
+  eq(peor, -1, `barrido 7-8: el peor desvío es 1 céntimo a favor del cliente (fue ${peor})`);
+}
+
 // IDEMPOTENCIA: preservar dos veces converge. Si erosionara, cada edicion de sabor
 // le bajaria el precio un centimo hasta el infinito.
 {
@@ -815,7 +1106,7 @@ eq(planPreservingCharge([{ flavor: L, boxes: 3 }], LADDER, -100), null, "importe
 // el precio unicamente cuando el nº de cajas no cambia. Se fija aqui para que un
 // cambio en ese reparto rompa un test y no una promesa al cliente.
 {
-  for (let boxes = 2; boxes <= 6; boxes++) {
+  for (let boxes = 2; boxes <= MAX_BOXES; boxes++) {
     const half = [
       { flavor: L, boxes: Math.ceil(boxes / 2) },
       { flavor: W, boxes: Math.floor(boxes / 2) },

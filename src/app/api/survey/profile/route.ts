@@ -701,9 +701,9 @@ async function buildCadenceOffer(
     //    enseñar un botón con fallo garantizado es peor que no enseñar nada.
     //  - sin próxima entrega: Seal está regenerando el calendario; no se apila
     //    una mutación encima.
-    //  - las cajas leídas no cuadran con la composición: son las dos subs de más
-    //    de 6 cajas, que `getBoxCount` clampa. Ahí la aritmética miente por la
-    //    mitad y un cambio les partiría el envío.
+    //  - las cajas leídas no cuadran con la composición: son las subs de más de
+    //    MAX_BOXES cajas (8 desde el 1-dic-2026: las de 9, 12 y 24), que
+    //    `getBoxCount` clampa. Ahí la aritmética miente y un cambio les partiría el envío.
     if (sub.status !== "active") return null;
     if (sub.withinCutoff) return null;
     if (!sub.nextShipDate) return null;

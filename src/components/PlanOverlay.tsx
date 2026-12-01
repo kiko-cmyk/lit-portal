@@ -5,9 +5,9 @@ import { api } from "@/lib/api-client";
 import { Lp2Sheet, SheetDoneMark, SheetTitle } from "@/components/Lp2Sheet";
 import { formatEuro } from "@/lib/format-price";
 import { T, useLang, useLangValue } from "@/lib/i18n";
-import { compositionLabel, resplitOnBoxChange } from "@/lib/mix";
+import { compositionLabel, MAX_BOXES, resplitOnBoxChange } from "@/lib/mix";
 import { BOX_OPTIONS, FREQUENCIES } from "@/lib/plan-options";
-import { DEFAULT_FLAVOR, flavorKeyForVariant } from "@/lib/seal-plans";
+import { DEFAULT_FLAVOR, flavorKeyForVariant, PACK4_BOXES } from "@/lib/seal-plans";
 import type { Frequency, PricingResponse, Subscription } from "@/lib/types";
 
 interface PricingWithCompare extends PricingResponse {
@@ -112,6 +112,12 @@ export function PlanOverlay({
   const leavingBetterRate =
     realCurrent !== null && newPrice !== null && realCurrent < newPrice - 0.005;
   const showsFreeBoxPerks = atCatalog && !leavingBetterRate;
+  // Con 3 o 7 cajas la siguiente completa un pack 3+1: cuesta lo mismo, es la gratis
+  // (escalera ⌊n/4⌋ packs + sueltas; 7 → 8 desde el 1-dic-2026). Null si no aplica.
+  const freeNextBox =
+    boxCount % PACK4_BOXES === PACK4_BOXES - 1 && boxCount + 1 <= MAX_BOXES ? boxCount + 1 : null;
+  // Packs 3+1 que lleva el número de cajas elegido: 1 de 4 a 7, 2 con 8.
+  const packsInPlan = Math.floor(boxCount / PACK4_BOXES);
 
   const handleConfirm = async () => {
     if (!hasChange) return;
@@ -127,6 +133,10 @@ export function PlanOverlay({
         body: JSON.stringify({
           boxCount,
           frequency,
+          // Las cajas que enseña esta pantalla (1-dic-2026). Con ellas el servidor distingue
+          // un cambio de solo frecuencia de una pestaña de antes del tope de 8, que enseñaba
+          // 6 a una sub de 7-8 y mandaría 6 como si quisiera bajar de cajas.
+          seenBoxCount: subscription.boxCount,
           // Mixed sub changing box count: send the split we SHOWED the customer, so
           // the server applies exactly that instead of inferring one.
           ...(projectedMix ? { mix: projectedMix } : {}),
@@ -367,7 +377,10 @@ export function PlanOverlay({
               <span className="lp2-label">
                 <T en="Boxes per shipment" es="Cajas por envío" />
               </span>
-              <div className="grid grid-cols-6 gap-2">
+              {/* 4 columnas: con 8 opciones (1-dic-2026) son dos filas de 4 con botones del
+                  mismo tamaño que antes. En una fila de 8 no caben en el móvil sin
+                  encoger el objetivo táctil por debajo de lo cómodo. */}
+              <div className="grid grid-cols-4 gap-2">
                 {BOX_OPTIONS.map((n) => (
                   <button
                     key={n}
@@ -383,34 +396,35 @@ export function PlanOverlay({
             </div>
 
             {/* Upsell del pack 3+1: con 3 cajas, la 4ª es gratis (escalera web
-                2026-08-22). El importe sale SIEMPRE de pricing (nunca hardcodeado);
+                2026-08-22), y con 7 la 8ª, que completa el segundo pack (1-dic-2026).
+                El importe sale SIEMPRE de pricing (nunca hardcodeado);
                 mientras pricing es null se muestra la variante sin cifra.
                 NO se enseña a un legacy que paga menos que el catálogo (trimestral a
                 67,93): para él pasar a 4 NO es gratis, es +17,12. Ojo, `boxesChanged`
                 por sí solo NO bastaba para respetarlo: en cuanto el legacy movía el
                 selector, `atCatalog` se volvía true (displayPrice pasa a ser newPrice)
                 y volvía a ver "la 4ª GRATIS" sobre una subida real. (3-sep-2026) */}
-            {boxCount === 3 && (boxesChanged || atCatalog) && !leavingBetterRate && (
+            {freeNextBox !== null && (boxesChanged || atCatalog) && !leavingBetterRate && (
               <div className="lp2-notice mt-4 px-5 py-4">
                 <p className="m-0 font-semibold">
-                  {pricing ? (
+                  {pricing && pricing.perBox[freeNextBox - 1] !== undefined ? (
                     <T
-                      en={`Add 1 more box and it's FREE: 4 boxes for ${formatEuro(Math.round(pricing.perBox[3] * 100), "en")} (the price of 3).`}
-                      es={`Añade 1 caja más y te sale GRATIS: 4 cajas por ${formatEuro(Math.round(pricing.perBox[3] * 100), "es")} (el precio de 3).`}
+                      en={`Add 1 more box and it's FREE: ${freeNextBox} boxes for ${formatEuro(Math.round(pricing.perBox[freeNextBox - 1] * 100), "en")} (the price of ${boxCount}).`}
+                      es={`Añade 1 caja más y te sale GRATIS: ${freeNextBox} cajas por ${formatEuro(Math.round(pricing.perBox[freeNextBox - 1] * 100), "es")} (el precio de ${boxCount}).`}
                     />
                   ) : (
                     <T
-                      en="Add 1 more box and it's free: 4 boxes for the price of 3."
-                      es="Añade 1 caja más y te sale gratis: 4 cajas al precio de 3."
+                      en={`Add 1 more box and it's free: ${freeNextBox} boxes for the price of ${boxCount}.`}
+                      es={`Añade 1 caja más y te sale gratis: ${freeNextBox} cajas al precio de ${boxCount}.`}
                     />
                   )}
                 </p>
                 <button
                   type="button"
-                  onClick={() => setBoxCount(4)}
+                  onClick={() => setBoxCount(freeNextBox)}
                   className="mt-3 cursor-pointer rounded-full bg-[#2F343D] px-4 py-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[color:var(--color-bold-yellow)]"
                 >
-                  <T en="Take 4" es="Llevarme 4" />
+                  <T en={`Take ${freeNextBox}`} es={`Llevarme ${freeNextBox}`} />
                 </button>
               </div>
             )}
@@ -523,11 +537,20 @@ export function PlanOverlay({
                     />
                   </div>
                 )}
-                {boxCount >= 5 && showsFreeBoxPerks && (
+                {boxCount >= 5 && packsInPlan === 1 && showsFreeBoxPerks && (
                   <p className="mt-1.5 mb-0 text-[12px] text-[#5E6168]">
                     <T
                       en="Includes the 3+1 pack (1 free box in every shipment)."
                       es="Incluye el pack 3+1 (1 caja gratis en cada envío)."
+                    />
+                  </p>
+                )}
+                {/* 8 cajas = dos packs 3+1 (1-dic-2026). Sin chapa: solo la línea de texto. */}
+                {packsInPlan === 2 && showsFreeBoxPerks && (
+                  <p className="mt-1.5 mb-0 text-[12px] text-[#5E6168]">
+                    <T
+                      en="Two 3+1 packs: you pay for 6 boxes and 2 ship free in every shipment."
+                      es="Son 2 packs 3+1: pagas 6 cajas y 2 te las enviamos gratis en cada envío."
                     />
                   </p>
                 )}
