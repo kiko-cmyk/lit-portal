@@ -67,7 +67,7 @@ import {
   shortLabel,
   type SubscriptionLine,
 } from "./mix";
-import { BOX_COUNT_BY_VARIANT, PACK4_BY_VARIANT } from "./seal-plans";
+import { BOX_COUNT_BY_VARIANT, PACK4_BOXES, PACK4_BY_VARIANT } from "./seal-plans";
 import { getLadderPrices, getLadderPricesForWrite, PricingConfigError } from "./pricing";
 import { ladderDeltaCents } from "./pricing-core";
 import {
@@ -221,9 +221,22 @@ async function writeHealReceipt(after: SealSubscription, beforeCents: number, la
 /**
  * ¿Tiene esta sub ACTIVA líneas que no cuadran? Devuelve el motivo o null (14-oct-2026). Puro,
  * para el censo diario de `runBucket` y sus tests. Las firmas son las de los incidentes: más
- * cajas de las que vende la escalera repartidas en varias líneas (Pack de 4 + 3 sueltas), la
- * misma variante en dos líneas, dos Packs, o el modelo viejo mezclado con el nuevo. Una sola
+ * cajas de las que vende la escalera repartidas en varias líneas, la misma variante en dos
+ * líneas, un Pack con 4 sueltas o más, o el modelo viejo mezclado con el nuevo. Una sola
  * línea nunca cuenta: los contratos viejos de 9 o 12 cajas son así de verdad.
+ *
+ * DESDE EL 1-DIC-2026 LA ESCALERA LLEGA A 8 CAJAS (MAX_BOXES). Una sub de 8 son DOS packs:
+ * dos líneas PACK4 de mezclas distintas (PACK4-2L2W + PACK4-3W1P, como las crea la landing)
+ * o una sola con quantity 2 (PACK4-4L ×2); y una de 7 es pack + 3 sueltas. Las dos formas son
+ * normales y no se avisan. Antes, "más de un Pack" y "Pack de 4 + 3 sueltas = 7" eran firmas
+ * de un cambio a medias (un add sin su remove, el incidente del 14-oct). Con 8 cajas legítimas
+ * esa forma ya no delata nada por sí sola: un cambio de sabor de 4 cajas que muere entre el
+ * add y el remove deja dos packs, y uno de 3 → 4 deja pack + 3 sueltas, igual que una sub
+ * buena. Lo que lo sigue cazando es la intención de reparación que la ruta arma ANTES de tocar
+ * líneas (sin ella no escribe), el cron que la cierra (mix-repair-drain, cada 5 min, con aviso
+ * si no puede) y la guarda de entrada que no deja tarificar encima. Por encima de 8 cajas en
+ * varias líneas (un tercer pack, dos packs y una suelta…) se avisa como siempre, y también un
+ * Pack con 4 sueltas o más: 8 cajas de la escalera son dos packs, nadie escribe pack + 4.
  */
 export function lineAnomaly(s: SealSubscription): string | null {
   if (mapStatus(s) !== "active") return null;
@@ -234,12 +247,21 @@ export function lineAnomaly(s: SealSubscription): string | null {
   if (dup) return `la variante ${dup} está en dos líneas`;
   const isPack = (v: string) => !!PACK4_BY_VARIANT[v];
   const boxesPerUnit = (v: string) => Number(BOX_COUNT_BY_VARIANT[v] ?? 1);
-  if (variants.filter(isPack).length > 1) return "más de un Pack";
   const legacy = variants.some((v) => !isPack(v) && boxesPerUnit(v) > 1);
   const modern = variants.some((v) => isPack(v) || boxesPerUnit(v) === 1);
   if (legacy && modern) return "mezcla líneas del modelo viejo con las del nuevo";
   const boxes = lines.reduce((sum, l) => sum + l.boxes, 0);
   if (boxes > MAX_BOXES) return `${boxes} cajas en ${lines.length} líneas`;
+  // Hasta MAX_BOXES (8): dos packs (en dos líneas o en una ×2) y pack + 1..3 sueltas son la
+  // escalera. Un pack con 4 sueltas o más no: con 4 sueltas la escalera pone otro pack, y
+  // la landing también (8 = 2 PACK4). Es la firma de un pack añadido sin quitar las sueltas.
+  const packUnits = lines
+    .filter((l) => isPack(String(l.variantId)))
+    .reduce((sum, l) => sum + Math.max(1, Number(l.quantity) || 1), 0);
+  const looseBoxes = boxes - packUnits * PACK4_BOXES;
+  if (packUnits > 0 && looseBoxes >= PACK4_BOXES) {
+    return `Pack + ${looseBoxes} sueltas (${boxes} cajas que la escalera escribe con un Pack más)`;
+  }
   return null;
 }
 
@@ -396,22 +418,26 @@ async function assertMixPrice(
 
     // ── DOS GUARDAS ANTES DE COMPARAR NADA (31-ago-2026) ──
     //
-    // `boxCount` viene de getBoxCount, que CLAMPA a 6. Sin esto, la 13007758 (SL90×4
-    // = 12 cajas reales, cobra 271,72) se compararía contra el tramo de 6 (141,75),
-    // saldría como sobre-cobro de 129,97 y el heal le rebanaría 130 € a un cliente
-    // que paga exactamente la tarifa vieja por caja. Igual la 12752359 con 9 cajas.
+    // `boxCount` viene de getBoxCount, que CLAMPA a MAX_BOXES (6 hasta el 1-dic-2026, 8
+    // desde entonces). Sin esto, la 13007758 (SL90×4 = 12 cajas reales, cobra 271,72) se
+    // compararía contra el tramo del tope, saldría como sobre-cobro y el heal le rebanaría
+    // más de 100 € a un cliente que paga exactamente la tarifa vieja por caja. Igual la
+    // 12752359 con 9 cajas y la de 24. Las de 7 y 8 cajas (dos PACK4 de la landing) ya no
+    // entran aquí: se comparan contra su tramo (170,10) como cualquier otra.
     const realBoxes = lines.reduce((sum, l) => sum + l.boxes, 0);
     if (realBoxes !== boxCount || realBoxes > MAX_BOXES) {
       console.warn(
         `[${cfg.label}] sub ${s.id}: ${realBoxes} cajas reales frente a ${boxCount} leídas ` +
           `(clamp de getBoxCount) — fuera de lo que la escalera sabe tarificar, no se compara`,
       );
-      // Más de 6 cajas es la firma de un add sin su remove (14-oct-2026: Pack de 4 + 3
-      // sueltas = 7). Hasta hoy solo quedaba en el log; ahora lo ve una persona antes del
-      // cobro. Con UNA sola línea no se avisa (27-oct-2026, Kiko): son los contratos viejos
-      // de verdad (12752359 con SL90×3 y 13007758 con SL90×4, compras multi-unidad de la
-      // preventa), el mismo criterio que `lineAnomaly`. Un cambio a medias siempre deja
-      // dos líneas o más.
+      // Más de MAX_BOXES cajas en varias líneas es la firma de un add sin su remove. Hasta
+      // el 14-oct solo quedaba en el log; ahora lo ve una persona antes del cobro. Con UNA
+      // sola línea no se avisa (27-oct-2026, Kiko): son los contratos viejos de verdad
+      // (12752359 con SL90×3 y 13007758 con SL90×4, compras multi-unidad de la preventa), el
+      // mismo criterio que `lineAnomaly`. Un cambio a medias siempre deja dos líneas o más.
+      // Hasta el 1-dic-2026 el tope era 6 y aquí caía también el Pack de 4 + 3 sueltas del
+      // 14-oct (7 cajas); con el tope en 8 esa forma es la de una sub de 7 legítima y la
+      // vigila la intención de reparación (ver `lineAnomaly`).
       if (realBoxes > MAX_BOXES && lines.length > 1) {
         await alertSlackErrorAwaited({
           path: cfg.path,
@@ -506,8 +532,8 @@ async function assertMixPrice(
 
     // ── GUARDA DE LA ESCALERA (2026-08-22) ──
     //
-    // `expected` es ahora la escalera WEB (1-3: n×28,35 · 4: pack 85,05 · 5-6:
-    // pack+sueltas). Los contratos del modelo VIEJO (SL90 @67,93, splits con
+    // `expected` es ahora la escalera WEB (1-3: n×28,35 · 4: pack 85,05 · 5-7:
+    // pack+sueltas · 8: dos packs). Los contratos del modelo VIEJO (SL90 @67,93, splits con
     // precio custom 22,64/22,65...) quedan POR DEBAJO de ella a propósito y solo
     // se reprecian cuando su dueño edita cajas o mezcla (decisión de Juan). Por
     // debajo de la escalera ya no es una anomalía: es el estado permanente de la

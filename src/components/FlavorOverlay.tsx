@@ -131,6 +131,10 @@ export function FlavorOverlay({
           // Optimistic concurrency: refuse if the lines moved since this screen
           // loaded, rather than diffing against a state the customer never saw.
           expectedLineIds: subscription.lines?.map((l) => l.itemId) ?? undefined,
+          // Las cajas que reparte esta pantalla: una mezcla que no suma las de la sub (una
+          // pestaña de antes del tope de 8 cajas enseñaba 6) se rechaza en vez de cambiarle
+          // las cajas a quien solo quería cambiar el sabor. (1-dic-2026)
+          seenBoxCount: subscription.boxCount,
           // Neither path regenerates billing_attempts, but send the date anyway so a
           // combined path keeps the current ship date.
           preserveNextShipDate: subscription.nextShipDate,
@@ -468,6 +472,11 @@ export function FlavorOverlay({
                   <T
                     en="PACK 3+1: you pay for 3 boxes and 1 is free, whatever mix you choose."
                     es="PACK 3+1: pagas 3 cajas y 1 es gratis, elijas la mezcla que elijas."
+                  />
+                ) : boxCount === 8 ? (
+                  <T
+                    en="Includes two 3+1 packs (2 free boxes), same price however you mix them."
+                    es="Incluye 2 packs 3+1 (2 cajas gratis), el mismo precio los mezcles como quieras."
                   />
                 ) : boxCount >= 5 ? (
                   <T

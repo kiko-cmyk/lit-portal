@@ -15,11 +15,13 @@
  * 0%; después: 37,80 al 25%. Las dos dan 28,35 (y el pack, 85,05). La lógica pura,
  * las guardas del cambio a medias y sus tests viven en pricing-core.ts.
  *
- *   perBox          = [28.35, 56.70, 85.05, 85.05, 113.40, 141.75]
+ *   perBox          = [28.35, 56.70, 85.05, 85.05, 113.40, 141.75, 170.10, 170.10]
+ *                     (1..MAX_BOXES; 7 y 8 desde el 1-dic-2026: pack + 3 sueltas y
+ *                     dos packs, el mismo importe)
  *   compareAtPerBox = tachado coherente con la web, SIN descuento de plan: n × 37,80
- *                     para 1-3, el compareAt del pack (151,20) para 4, y pack +
- *                     (n−4) × 37,80 para 5-6. compareAt de la variante o, si no
- *                     tiene, su precio crudo.
+ *                     para 1-3, el compareAt del pack (151,20) para 4, pack +
+ *                     (n−4) × 37,80 para 5-7 y dos packs (302,40) para 8. compareAt de
+ *                     la variante o, si no tiene, su precio crudo.
  *
  * Caché en memoria de 60 s por sabor (antes 5 min): el cambio de planes y precios se
  * hace en ~1 minuto y una lectura cogida a medias no debe sobrevivir mucho más. Las

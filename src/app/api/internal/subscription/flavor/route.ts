@@ -314,6 +314,10 @@ async function handle(req: NextRequest, attempt: Attempt) {
       currentVariantId: main ? String(main.variantId) : undefined,
       currentFrequency: normalizeFrequency(sealSub.delivery_interval),
       expectedLineIds: expectedLineIds?.length ? expectedLineIds : undefined,
+      // Las cajas que el bot acaba de leer de Seal (y que la propuesta ya cuadró con
+      // `expectedBoxCount`). Sin ellas, el núcleo rechazaría una `mix` sobre una sub de 7-8
+      // cajas por si viniera de una pestaña de antes del tope de 8 (1-dic-2026).
+      seenBoxCount: boxCount,
       preserveNextShipDate: nextShipDate,
       source: body.source?.trim() || "whatsapp",
     },

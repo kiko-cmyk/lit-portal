@@ -69,8 +69,8 @@ export interface CadenceFitInput {
   currentFrequency: Frequency;
   /**
    * Cajas REALES por entrega: `mixBoxCount(composition)`, nunca
-   * `subscription.boxCount`. Ese último lo clampa `getBoxCount` a 6, así que una
-   * sub de 12 cajas se lee como 6 y la aritmética mentiría por la mitad.
+   * `subscription.boxCount`. Ese último lo clampa `getBoxCount` a MAX_BOXES (8 desde el
+   * 1-dic-2026), así que una sub de 12 cajas se lee como 8 y la aritmética mentiría.
    */
   realBoxes: number;
   /** Valor canónico de `caja_dura`. */

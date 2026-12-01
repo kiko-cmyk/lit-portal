@@ -12,7 +12,21 @@
 
 import type { Frequency } from "./types";
 
+/**
+ * Nº de cajas que tiene VARIANTE PROPIA por sabor: SL30…SL180 (la escalera vieja, de 1 a
+ * 6). NO es el tope de un envío: ese es `MAX_BOXES` en mix.ts (8 desde el 1-dic-2026), y
+ * 7 u 8 cajas no tienen variante por sabor porque se escriben como pack + sueltas o como
+ * dos packs. Por eso este tipo se queda en 6 aunque el envío llegue a 8.
+ */
 export type BoxCount = 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Los nº de cajas del registro de variantes por sabor, en orden. Ver `BoxCount`. */
+export const REGISTRY_BOX_COUNTS = [1, 2, 3, 4, 5, 6] as const satisfies readonly BoxCount[];
+
+/** ¿Tiene este nº de cajas variante propia en el registro de cada sabor (1..6)? */
+export function isRegistryBoxCount(n: number): n is BoxCount {
+  return (REGISTRY_BOX_COUNTS as readonly number[]).includes(n);
+}
 
 /** Stable key for each LIT flavor. Threaded through the plan route + overlays. */
 export type FlavorKey = "salty-lemon" | "salty-watermelon" | "salty-peach" | "salty-raw";
@@ -208,8 +222,10 @@ export const VARIANT_BY_BOX_COUNT: Record<BoxCount, string> =
 //
 // El pack de 4 cajas (pagas 3, la 4ª gratis) es UN producto cuyas variantes son
 // las combinaciones de sabores. Una suscripción de 4 cajas es UNA línea de este
-// producto a 85,05 (precio de suscripción, nunca un descuento por línea); 5-6 cajas =
-// pack + líneas de 1 caja a 28,35. Desde el 6-oct-2026 la variante vale 113,40 (compra
+// producto a 85,05 (precio de suscripción, nunca un descuento por línea); 5-7 cajas =
+// pack + líneas de 1 caja a 28,35; 8 cajas = dos packs (desde el 1-dic-2026: una línea
+// con quantity 2 si los dos llevan la misma mezcla, dos líneas si no). Desde el
+// 6-oct-2026 la variante vale 113,40 (compra
 // única) y el 25% lo pone el plan: pricing.ts calcula el neto. IDs y SKUs copiados de Shopify Admin GraphQL el
 // 2026-08-22 (scripts/verify-pack-setup.ts los re-verifica contra la tienda).
 
@@ -361,8 +377,8 @@ export function pack4VariantForComposition(
  * Reverse lookup — variant id → box count, UNIONED across every flavor. Critical:
  * getBoxCount() falls back to quantity=1 for an unmapped variant, which silently
  * breaks the box-count display AND the webhook/hub cache upserts (box_count CHECK
- * 1..6). Every flavor's variants must be here — the PACK4 variants included
- * (each pack unit counts 4 boxes).
+ * 1..MAX_BOXES, 1..8 since 2026-12-01). Every flavor's variants must be here — the
+ * PACK4 variants included (each pack unit counts 4 boxes, so PACK4 × 2 = 8).
  */
 export const BOX_COUNT_BY_VARIANT: Record<string, BoxCount> = Object.fromEntries([
   ...ALL_FLAVORS.flatMap((f) =>
@@ -387,10 +403,12 @@ export const FLAVOR_BY_PRODUCT_ID: Record<string, FlavorKey> = Object.fromEntrie
   ALL_FLAVORS.map((f) => [f.productId, f.key] as const),
 );
 
-/** Target variant id for a (flavor, boxCount). Null if boxCount out of range. */
+/** Variante de UN sabor para un nº de cajas del registro (1..6, ver `BoxCount`). Null
+ *  fuera del registro: 7 y 8 cajas no tienen variante por sabor (son pack + sueltas o
+ *  dos packs), así que pedírsela es un error del llamador, no un hueco a rellenar. */
 export function variantForFlavorBox(flavor: FlavorKey, boxCount: number): string | null {
-  if (!Number.isInteger(boxCount) || boxCount < 1 || boxCount > 6) return null;
-  return FLAVORS[flavor]?.variantByBoxCount[boxCount as BoxCount] ?? null;
+  if (!isRegistryBoxCount(boxCount)) return null;
+  return FLAVORS[flavor]?.variantByBoxCount[boxCount] ?? null;
 }
 
 /** Flavor key for a variant id (null if unmapped/legacy). */
@@ -459,9 +477,10 @@ export const FREQUENCY_BY_SELLING_PLAN: Record<string, Frequency> = {
  * OBSOLETO con la escalera web 2026-08-22 (el descuento por cajas ya no existe:
  * la suscripción es -25% sobre compra única en todos los tramos y el "descuento"
  * de 4+ cajas es el pack 3+1, una caja gratis). Sin usos fuera de este fichero;
- * se conserva solo como referencia de la escalera vieja.
+ * se conserva solo como referencia de la escalera vieja, que acababa en 6: NO se amplía
+ * a 7-8 cajas (1-dic-2026), porque esas cajas nunca tuvieron descuento por tramo.
  */
-export const DISCOUNT_BY_BOX_COUNT: Record<1 | 2 | 3 | 4 | 5 | 6, number> = {
+export const DISCOUNT_BY_BOX_COUNT: Record<BoxCount, number> = {
   1: 0.25,
   2: 0.25,
   3: 0.40,

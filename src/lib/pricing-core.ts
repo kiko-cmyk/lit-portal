@@ -360,19 +360,20 @@ export function ladderFromProducts(args: {
 
 /**
  * La tabla que enseña la UI (PlanOverlay, FlavorOverlay, SkipOverlay, CancelTakeover):
- * total por envío de 1..6 cajas en la escalera de suscripción, y su tachado coherente
- * con la web: n × tachado de la caja para 1-3, el tachado del pack para 4, y pack +
- * (n − 4) × caja para 5-6. En euros, como los consume /api/pricing.
+ * total por envío de 1..MAX_BOXES cajas (1..8 desde el 1-dic-2026) en la escalera de
+ * suscripción, y su tachado coherente con la web, con la misma forma que la escalera
+ * (⌊n/4⌋ packs + resto sueltas): n × tachado de la caja para 1-3, el tachado del pack
+ * para 4, pack + (n − 4) × caja para 5-7 y dos tachados de pack para 8. En euros, como
+ * los consume /api/pricing.
  */
 export function pricingTable(snapshot: LadderSnapshot): { perBox: number[]; compareAtPerBox: number[] } {
   const perBox: number[] = [];
   const compareAtPerBox: number[] = [];
   for (let boxes = 1; boxes <= MAX_BOXES; boxes++) {
     perBox.push(ladderTotalCents(boxes, snapshot.prices) / 100);
+    const packs = Math.floor(boxes / PACK4_BOXES);
     const compareCents =
-      boxes < PACK4_BOXES
-        ? boxes * snapshot.oneBoxCompareCents
-        : snapshot.pack4CompareCents + (boxes - PACK4_BOXES) * snapshot.oneBoxCompareCents;
+      packs * snapshot.pack4CompareCents + (boxes - packs * PACK4_BOXES) * snapshot.oneBoxCompareCents;
     compareAtPerBox.push(compareCents / 100);
   }
   return { perBox, compareAtPerBox };

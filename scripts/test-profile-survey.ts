@@ -17,8 +17,9 @@
  *     Los dos repos no se importan entre sí, así que las listas del dashboard
  *     van copiadas AQUÍ a mano: esta comparación es la única defensa que existe.
  *
- * (2) EL MOTOR DE CADENCIA. Recorre las 2.016 combinaciones posibles
- *     (6 cajas × 7 duraciones × 6 stocks × 8 cadencias) y afirma las cuatro
+ * (2) EL MOTOR DE CADENCIA. Recorre las 2.688 combinaciones posibles
+ *     (8 cajas × 7 duraciones × 6 stocks × 8 cadencias; 8 cajas desde el
+ *     1-dic-2026, antes 6 y 2.016) y afirma las cuatro
  *     cosas que no pueden pasar nunca: proponer una cadencia MÁS CORTA, pasar
  *     del tope de 6 meses, disparar sin tasa o con el stock en contra, y colar
  *     una propuesta por debajo del umbral. Un fallo aquí no da un error: le
@@ -398,13 +399,14 @@ check(
   vaciado.has("cs_perfil_fuente") && vaciado.has("cs_perfil_fecha"),
 );
 
-// ── 6. El motor de cadencia: las 2.016 combinaciones ─────────────────────────
+// ── 6. El motor de cadencia: las 2.688 combinaciones ─────────────────────────
 
 console.log("\n── motor de cadencia (barrido completo) ──");
 
 const DURATIONS = Object.keys(DURATION_DAYS);
 const STOCKS = ["none", "lt2w", "2w_1mo", "1_2mo", "gt2mo", "ns"];
-const BOXES = [1, 2, 3, 4, 5, 6];
+// 1..8 cajas: las subs de 7 y 8 (dos PACK4, 1-dic-2026) ya no se excluyen de la oferta.
+const BOXES = [1, 2, 3, 4, 5, 6, 7, 8];
 const FREQS = FREQUENCIES.map((f) => f.value);
 
 let combos = 0;
@@ -452,7 +454,7 @@ for (const boxDuration of DURATIONS) {
   }
 }
 
-check("se han recorrido las 2.016 combinaciones", combos === 2016, `${combos}`);
+check("se han recorrido las 2.688 combinaciones", combos === 2688, `${combos}`);
 check("ninguna invariante rota", errores.length === 0, errores.slice(0, 5).join(" · "));
 check("y el motor propone en algún caso (no está muerto)", propuestas > 0, `${propuestas} propuestas`);
 

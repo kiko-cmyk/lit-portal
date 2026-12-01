@@ -76,8 +76,9 @@ export function resolveFlavorTarget(
     throw new ApiHttpError(409, "box_count_unknown", "The current composition could not be read");
   }
   if (boxes > MAX_BOXES) {
-    // Las dos subs de más de 6 cajas (13007758 y 12752359) no caben en el constructor
-    // de mezclas ni en la escalera: a mano.
+    // Las subs de más de MAX_BOXES cajas (8 desde el 1-dic-2026: quedan las de 9, 12 y 24,
+    // como la 12752359 y la 13007758) no caben en el constructor de mezclas ni en la
+    // escalera: a mano. Las de 7 y 8 (dos PACK4 de la landing) sí pasan por el bot.
     throw new ApiHttpError(409, "box_count_out_of_range", `This subscription has ${boxes} boxes`);
   }
 

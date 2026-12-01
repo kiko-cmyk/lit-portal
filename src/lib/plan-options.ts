@@ -4,6 +4,7 @@
  * Extracted from PlanOverlay (2026-06-19).
  */
 
+import { MAX_BOXES } from "@/lib/mix";
 import type { Frequency } from "@/lib/types";
 
 export const FREQUENCIES: { value: Frequency; en: string; es: string }[] = [
@@ -17,7 +18,12 @@ export const FREQUENCIES: { value: Frequency; en: string; es: string }[] = [
   { value: "6mo", en: "Every 6 months", es: "Cada 6 meses" },
 ];
 
-export const BOX_OPTIONS = [1, 2, 3, 4, 5, 6] as const;
+/**
+ * Cajas por envío que se pueden elegir: 1..MAX_BOXES (1..8 desde el 1-dic-2026). Sale del
+ * mismo tope que valida la ruta del plan, así que la pantalla no puede ofrecer un número
+ * que el servidor rechace ni callarse uno que acepte.
+ */
+export const BOX_OPTIONS: readonly number[] = Array.from({ length: MAX_BOXES }, (_, i) => i + 1);
 
 /**
  * Approximate length of each cadence in days. Used only to ORDER frequencies
