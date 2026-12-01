@@ -19,9 +19,9 @@
 import { shortLabel } from "@/lib/mix";
 import {
   extractFlavorSummary,
-  getBoxCount,
   getComposition,
   getNextBillingAttempt,
+  getTotalBoxes,
   normalizeFrequency,
   type SealSubscription,
 } from "@/lib/seal";
@@ -35,7 +35,9 @@ export function subscriptionSnapshotProps(s: SealSubscription): Record<string, u
     sealSubscriptionId: String(s.id),
     nextShipDate: next?.date ?? null,
     nextShipDateLabel: next?.date ? formatShipDateEs(next.date) : null,
-    boxCount: getBoxCount(s),
+    // Las cajas REALES (1-dic-2026): esto lo lee el cliente en el email, y a una sub de 12
+    // cajas el recorte de getBoxCount le decía 8. Con 1..8 cajas es el mismo número.
+    boxCount: getTotalBoxes(s),
     frequency: normalizeFrequency(s.delivery_interval),
     flavor: extractFlavorSummary(s),
     is_mix: composition.length > 1,

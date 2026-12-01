@@ -5,7 +5,13 @@ import { api } from "@/lib/api-client";
 import { Lp2Sheet, SheetDoneMark, SheetTitle } from "@/components/Lp2Sheet";
 import { formatEuro } from "@/lib/format-price";
 import { T, useLang } from "@/lib/i18n";
-import { compositionLabel, type FlavorComposition, resplitOnBoxChange } from "@/lib/mix";
+import {
+  compositionLabel,
+  exceedsMaxBoxes,
+  type FlavorComposition,
+  MAX_BOXES,
+  resplitOnBoxChange,
+} from "@/lib/mix";
 import {
   DEFAULT_FLAVOR,
   type FlavorDef,
@@ -73,6 +79,21 @@ export function FlavorOverlay({
   const [done, setDone] = useState(false);
   const [pricing, setPricing] = useState<PricingResponse | null>(null);
   const t = useLang();
+
+  // Más de MAX_BOXES cajas (9, 12 o 24): la ruta de plan no les cambia los sabores (409
+  // `box_count_out_of_range`, sea un sabor o una mezcla), y esta pantalla les ofrecía elegir
+  // para acabar en un error sobre el precio (1-dic-2026). Se enseña lo que lleva su plan, con
+  // sus cajas reales, y que nos escriban. `boxCount` (el recortado) no se usa para nada aquí.
+  const overMax = exceedsMaxBoxes(subscription);
+  // «12 cajas de Salty Lemon» con un sabor; «12 cajas: 8× Lemon · 4× Watermelon» con mezcla.
+  const planContents = (() => {
+    if (!overMax) return null;
+    const plan: FlavorComposition[] = currentComposition.length
+      ? currentComposition
+      : [{ flavor: currentFlavor, boxes: subscription.totalBoxes }];
+    const label = compositionLabel(plan);
+    return plan.length > 1 ? { en: `: ${label}`, es: `: ${label}` } : { en: ` of ${label}`, es: ` de ${label}` };
+  })();
 
   // Catalogue price for THIS box count, to tell apart a customer on today's ladder
   // from one carrying an older, cheaper contract. Only used to decide whether to
@@ -316,6 +337,27 @@ export function FlavorOverlay({
               <T
                 en={`Your next boxes: ${resultLabel}.`}
                 es={`Tus próximas cajas: ${resultLabel}.`}
+              />
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="lp2-cta lp2-cta--still mt-7"
+            >
+              <T en="Back to LIT" es="Volver a LIT" />
+            </button>
+          </>
+        ) : planContents ? (
+          // Más de 8 cajas: sin selección de sabores, que acabaría en error (1-dic-2026).
+          <>
+            <div className="lp2-eyebrow">
+              <T en="Change subscription" es="Cambiar suscripción" />
+            </div>
+            <SheetTitle thin={t({ en: "Your", es: "Tu" })} bold={t({ en: "flavor", es: "sabor" })} />
+            <p className="lp2-text mt-3">
+              <T
+                en={`Your plan has ${subscription.totalBoxes} boxes${planContents.en}. To change the flavors of a plan with more than ${MAX_BOXES} boxes, write to us and we'll do it for you.`}
+                es={`Tu plan lleva ${subscription.totalBoxes} cajas${planContents.es}. Para cambiar los sabores de un plan de más de ${MAX_BOXES} cajas, escríbenos y lo hacemos nosotros.`}
               />
             </p>
             <button

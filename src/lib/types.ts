@@ -88,8 +88,21 @@ export interface Subscription {
   mainItemId: number;
   /** Current variant id of the main item. Exposed for the same reason. */
   currentVariantId: string;
-  /** TOTAL boxes per shipment = Σ over lines of (variant box count × quantity). */
+  /**
+   * TOTAL boxes per shipment = Σ over lines of (variant box count × quantity), RECORTADO a
+   * 1..MAX_BOXES (getBoxCount). Es la cifra del protocolo: la que se guarda en
+   * `subscriptions.box_count` (CHECK 1..8) y la que las pantallas devuelven en `boxCount` y
+   * `seenBoxCount`. Para enseñársela al cliente, `totalBoxes`.
+   */
   boxCount: number;
+  /**
+   * Las cajas por envío REALES: la misma suma, sin el recorte (1-dic-2026). Es lo que se le
+   * ENSEÑA al cliente. Con 1..8 cajas coincide con `boxCount`; por encima (SL90 ×3 = 9,
+   * SL90 ×4 = 12, PACK4-4P ×6 = 24, compradas así en el checkout) `boxCount` dice 8 y esto
+   * dice las suyas. No vuelve nunca al servidor. Obligatorio, como `offerableFlavors`, para
+   * que tsc encuentre a todos los que construyen este tipo. Ver boxCountsFromTotal (mix.ts).
+   */
+  totalBoxes: number;
   /**
    * Every recurring Seal line, dominant (most boxes) first.
    *

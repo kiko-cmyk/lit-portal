@@ -19,7 +19,9 @@ interface NextBoxHeroProps {
   variant: NextBoxHeroVariant;
   cutoffEndsAt?: Date | null;
   onUndoSkip?: () => void;
-  boxCount: number;
+  /** Cajas por envío REALES (`Subscription.totalBoxes`), también por encima de 8: de aquí
+   *  salen «Cajas por envío» y «Sobres». Nunca el `boxCount` recortado. */
+  totalBoxes: number;
   frequency: Frequency;
   /** Lo que se cobra por envío, en céntimos (`Subscription.chargeTotalCents`). */
   chargeTotalCents?: number;
@@ -54,7 +56,7 @@ export function NextBoxHero({
   variant,
   cutoffEndsAt,
   onUndoSkip,
-  boxCount,
+  totalBoxes,
   frequency,
   chargeTotalCents,
 }: NextBoxHeroProps) {
@@ -79,14 +81,14 @@ export function NextBoxHero({
           boxes: c.boxes,
           name: isFlavorKey(c.flavor) ? shortLabel(c.flavor) : unknownFlavorName(c.flavor),
         }))
-      : [{ key: "", boxes: boxCount, name: flavor.replace(/^Salty\s+/i, "") }];
+      : [{ key: "", boxes: totalBoxes, name: flavor.replace(/^Salty\s+/i, "") }];
 
   const freq = frequencyParts(frequency);
   const price = chargeTotalCents && chargeTotalCents > 0 ? formatEuro(chargeTotalCents, lang) : null;
 
   const figures = [
-    { value: String(boxCount), label: t({ en: "Boxes per delivery", es: "Cajas por envío" }) },
-    { value: String(boxCount * SACHETS_PER_BOX), label: t({ en: "Sachets", es: "Sobres" }) },
+    { value: String(totalBoxes), label: t({ en: "Boxes per delivery", es: "Cajas por envío" }) },
+    { value: String(totalBoxes * SACHETS_PER_BOX), label: t({ en: "Sachets", es: "Sobres" }) },
     { value: String(freq.n), label: frequencyBetweenLabel(frequency, lang) },
     ...(price
       ? [

@@ -104,8 +104,9 @@ export function SubscriptionChooser({
                     )}
                   </span>
                   <span className={`mt-2 block ${capsLabel}`}>
-                    {s.boxCount}{" "}
-                    {s.boxCount === 1 ? t({ en: "box", es: "caja" }) : t({ en: "boxes", es: "cajas" })}
+                    {/* Las cajas REALES (1-dic-2026): el `boxCount` recortado decía 8 a una de 12. */}
+                    {s.totalBoxes}{" "}
+                    {s.totalBoxes === 1 ? t({ en: "box", es: "caja" }) : t({ en: "boxes", es: "cajas" })}
                     {" · "}
                     {frequencyLabel(s.frequency, lang)}
                     {s.shippingAddress?.city ? ` · ${s.shippingAddress.city}` : ""}
