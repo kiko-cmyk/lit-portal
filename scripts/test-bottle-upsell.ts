@@ -85,8 +85,10 @@ const banner = read("src/components/BottleUpsellBanner.tsx");
 check(
   "el banner dice lo de la botella y ofrece pasar a 2",
   banner.includes("Con 2 cajas o más, tu próximo envío lleva botella de regalo.") &&
-    banner.includes('es="Cambiar plan a 2 cajas"'),
-  "BottleUpsellBanner.tsx: texto y botón «Cambiar plan a 2 cajas» (Juan, 2-dic-2026)",
+    banner.includes('es="Cambiar plan a 2 cajas"') &&
+    banner.includes('es: "28,90€"') &&
+    ["Tapa de asa", "Acero inoxidable", "600 ml", "Se mantiene fría toda la sesión"].every((f) => banner.includes(`es: "${f}"`)),
+  "BottleUpsellBanner.tsx: texto, «Valorada en 28,90€», las 4 características y el botón «Cambiar plan a 2 cajas» (Juan, 2-dic-2026)",
 );
 check(
   "el Hub enseña el banner justo bajo el hero, solo con el aviso y con el plan tocable",
