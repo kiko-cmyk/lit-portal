@@ -82,7 +82,7 @@ export default function HubPage() {
   const [showSurvey, setShowSurvey] = useState(false);
   const [pendingSurvey, setPendingSurvey] = useState(false);
   const [planInitialFrequency, setPlanInitialFrequency] = useState<Frequency | undefined>();
-  // «Llevarme 2» del banner de la botella: abre «Tu plan» con 2 cajas ya marcadas (2-dic-2026).
+  // «Cambiar plan a 2 cajas» del banner de la botella: abre «Tu plan» con 2 cajas ya marcadas (2-dic-2026).
   const [planInitialBoxes, setPlanInitialBoxes] = useState<number | undefined>();
   // `?botella=1` de la vista previa del banner para el equipo (lib/bottle-upsell.ts).
   const [previewSearch, setPreviewSearch] = useState("");

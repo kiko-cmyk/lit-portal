@@ -84,8 +84,9 @@ check("el Hub se lo pasa a la pantalla del plan", /bottleUpsell=\{bottleUpsell\}
 const banner = read("src/components/BottleUpsellBanner.tsx");
 check(
   "el banner dice lo de la botella y ofrece pasar a 2",
-  banner.includes("Con 2 cajas o más, tu próximo envío lleva botella de regalo.") && banner.includes('es="Llevarme 2"'),
-  "BottleUpsellBanner.tsx: texto y botón «Llevarme 2»",
+  banner.includes("Con 2 cajas o más, tu próximo envío lleva botella de regalo.") &&
+    banner.includes('es="Cambiar plan a 2 cajas"'),
+  "BottleUpsellBanner.tsx: texto y botón «Cambiar plan a 2 cajas» (Juan, 2-dic-2026)",
 );
 check(
   "el Hub enseña el banner justo bajo el hero, solo con el aviso y con el plan tocable",

@@ -52,7 +52,7 @@ export function PlanOverlay({
    */
   bottleUpsell?: boolean;
   /**
-   * Cajas preseleccionadas al abrir: el «Llevarme 2» del banner de la botella del Hub (2-dic-2026).
+   * Cajas preseleccionadas al abrir: el «Cambiar plan a 2 cajas» del banner de la botella del Hub (2-dic-2026).
    * Como `initialFrequency`, solo el valor INICIAL y el cambio se hace al confirmar. Un número
    * que no esté entre las opciones se ignora.
    */
