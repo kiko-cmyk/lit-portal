@@ -226,27 +226,29 @@ button:disabled,
   .lp2-cta--lime::after {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23323743' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='M13 6l6 6-6 6'/%3E%3C/svg%3E");
   }
-  /* Banner de la botella bajo el hero (components/BottleUpsellBanner.tsx, 2-dic-2026). Móvil y tableta:
-     texto, dibujo de la botella y botón, uno debajo de otro. Escritorio: texto y botón a la izquierda y el
-     dibujo a la derecha, a lo alto de los dos. */
+  /* Banner de la botella bajo el hero (components/BottleUpsellBanner.tsx, 2-dic-2026), con el estilo del
+     de referidos. Hasta 1023 px, uno debajo de otro: titular, dibujo de la botella, texto y botón. De 1024
+     a 1279, el titular y el dibujo arriba y el texto con el botón en una franja debajo (apilado quedaba
+     muy alto). Desde 1280, tres columnas como allí: titular a la izquierda, la imagen en el centro y el
+     texto a la derecha. */
   .lp2-bottle-grid {
     display: grid;
-    grid-template-areas: "text" "fig" "cta";
-    row-gap: 16px;
+    grid-template-areas: "title" "fig" "side";
+    row-gap: 20px;
   }
   @media (min-width: 1024px) {
     .lp2-bottle-grid {
-      grid-template-columns: minmax(0, 620px) minmax(0, 1fr);
-      grid-template-areas: "text fig" "cta fig";
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "title fig" "side side";
       column-gap: 40px;
-      row-gap: 18px;
+      row-gap: 24px;
       align-items: center;
     }
-    .lp2-bottle-grid > :first-child {
-      align-self: end;
-    }
-    .lp2-bottle-grid > button {
-      align-self: start;
+  }
+  @media (min-width: 1280px) {
+    .lp2-bottle-grid {
+      grid-template-columns: auto minmax(0, 1fr) minmax(0, 340px);
+      grid-template-areas: "title fig side";
     }
   }
   .lp2-ghost {
