@@ -339,31 +339,6 @@ button:disabled,
     background: rgba(155, 61, 61, 0.1);
     color: #9b3d3d;
   }
-  /* Banner de la botella bajo el hero (components/BottleUpsellBanner.tsx, 2-dic-2026).
-     Móvil: título a lo ancho y en una línea, botella y texto en fila, botón abajo.
-     Escritorio: botella, título y texto en el centro, botón a la derecha. */
-  .lp2-bottle-banner {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: "title title" "tile text" "cta cta";
-    column-gap: 16px;
-    row-gap: 16px;
-    align-items: center;
-  }
-  @media (min-width: 768px) {
-    .lp2-bottle-banner {
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      grid-template-areas: "tile title cta" "tile text cta";
-      column-gap: 28px;
-      row-gap: 10px;
-    }
-    .lp2-bottle-banner > h2 {
-      align-self: end;
-    }
-    .lp2-bottle-banner > p {
-      align-self: start;
-    }
-  }
   .lp2-pill {
     display: inline-flex;
     align-items: center;
