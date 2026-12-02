@@ -12,6 +12,7 @@ import {
   BOTTLE_UPSELL_ON,
   bottleStillAvailable,
   bottleUpsellBySub,
+  bottleUpsellPreview,
   showsBottleUpsell,
 } from "../src/lib/bottle-upsell";
 
@@ -79,11 +80,36 @@ check(
   "my-lit/page.tsx: showsBottleUpsell(sub, customer?.bottleAvailable)",
 );
 check("el Hub se lo pasa a la pantalla del plan", /bottleUpsell=\{bottleUpsell\}/.test(hub), "my-lit/page.tsx: <PlanOverlay bottleUpsell={bottleUpsell}");
+// Banner bajo el hero (Juan, 2-dic-2026): el aviso va ahí y la tarjeta «Cambiar plan» ya no lo repite.
+const banner = read("src/components/BottleUpsellBanner.tsx");
 check(
-  "la tarjeta «Cambiar plan» del Hub lo dice",
-  hub.includes("Con 2 cajas o más, tu próximo envío lleva botella de regalo"),
-  "my-lit/page.tsx: texto de la tarjeta Cambiar plan",
+  "el banner dice lo de la botella y ofrece pasar a 2",
+  banner.includes("Con 2 cajas o más, tu próximo envío lleva botella de regalo.") && banner.includes('es="Llevarme 2"'),
+  "BottleUpsellBanner.tsx: texto y botón «Llevarme 2»",
 );
+check(
+  "el Hub enseña el banner justo bajo el hero, solo con el aviso y con el plan tocable",
+  /chargeTotalCents=\{sub\.chargeTotalCents\}\s*\/>\s*\{\/\*[^*]*\*\/\}\s*\{bottleUpsell && !sub\.withinCutoff && !sub\.pendingChange && \(\s*<BottleUpsellBanner/.test(hub),
+  "my-lit/page.tsx: {bottleUpsell && !sub.withinCutoff && !sub.pendingChange && <BottleUpsellBanner …/>} tras <NextBoxHero>",
+);
+check(
+  "«Llevarme 2» abre «Tu plan» con 2 cajas marcadas",
+  /setPlanInitialBoxes\(2\);\s*setShowPlan\(true\);/.test(hub) && /initialBoxCount=\{planInitialBoxes\}/.test(hub),
+  "my-lit/page.tsx: onTake → setPlanInitialBoxes(2) + setShowPlan(true); <PlanOverlay initialBoxCount={planInitialBoxes}",
+);
+check(
+  "la tarjeta «Cambiar plan» ya no lo repite",
+  !hub.includes("Con 2 cajas o más, tu próximo envío lleva botella de regalo"),
+  "my-lit/page.tsx: el texto de la botella solo en el banner",
+);
+
+// Vista previa para el equipo: `?botella=1` y cuenta @litsalt.com.
+check("vista previa: equipo con ?botella=1", bottleUpsellPreview("juan@litsalt.com", "?botella=1") === true, "@litsalt.com + botella=1 → true");
+check("vista previa: mayúsculas y espacios", bottleUpsellPreview(" Juan@LitSalt.com ", "?action=plan&botella=1") === true, "se compara sin mayúsculas");
+check("vista previa: sin el parámetro, nada", bottleUpsellPreview("juan@litsalt.com", "") === false, "sin botella=1 → false");
+check("vista previa: un cliente con el parámetro, nada", bottleUpsellPreview("cliente@gmail.com", "?botella=1") === false, "fuera del equipo → false");
+check("vista previa: un dominio que solo lo parece, nada", bottleUpsellPreview("x@litsalt.com.evil.io", "?botella=1") === false, "tiene que acabar en @litsalt.com");
+check("vista previa: sin perfil, nada", bottleUpsellPreview(undefined, "?botella=1") === false, "undefined → false");
 const account = read("src/app/[locale]/account/page.tsx");
 check(
   "Cuenta también se lo pasa a la pantalla del plan",
@@ -91,6 +117,11 @@ check(
   "account/page.tsx: <PlanOverlay bottleUpsell={showsBottleUpsell(subscription, customer?.bottleAvailable)}",
 );
 const overlay = read("src/components/PlanOverlay.tsx");
+check(
+  "la pantalla del plan acepta las cajas preseleccionadas, solo si son una opción",
+  /initialBoxCount !== undefined && BOX_OPTIONS\.includes\(initialBoxCount\)/.test(overlay),
+  "PlanOverlay.tsx: initialBoxCount validado contra BOX_OPTIONS",
+);
 check(
   "la pantalla del plan lo enseña y ofrece pasar a 2",
   overlay.includes("Con 2 cajas o más, tu próximo envío lleva botella de regalo.") && /setBoxCount\(2\)/.test(overlay),

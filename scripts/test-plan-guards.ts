@@ -209,7 +209,9 @@ check(
   "Mandar `boxCount` 8 con el total real cuando el cliente no ha elegido número sería bajarle de 12 a 8 al cambiar solo la frecuencia.",
 );
 for (const [name, src, re] of [
-  ["PlanOverlay", planOverlay, /useState<number \| null>\(overMax \? null : subscription\.boxCount\)/],
+  // PlanOverlay admite cajas preseleccionadas («Llevarme 2» del banner de la botella, 2-dic-2026),
+  // pero con más de 8 la primera rama sigue siendo null.
+  ["PlanOverlay", planOverlay, /useState<number \| null>\(\s*overMax\s*\?\s*null\s*:/],
   ["SkipOverlay", skip, /useState<number \| null>\(overMax \? null : subscription\.boxCount\)/],
 ] as const) {
   check(

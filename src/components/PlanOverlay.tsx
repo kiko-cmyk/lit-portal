@@ -27,6 +27,7 @@ export function PlanOverlay({
   onClose,
   onUpdated,
   initialFrequency,
+  initialBoxCount,
   bottleUpsell = false,
 }: {
   subscription: Subscription;
@@ -50,6 +51,12 @@ export function PlanOverlay({
    * no se enseña.
    */
   bottleUpsell?: boolean;
+  /**
+   * Cajas preseleccionadas al abrir: el «Llevarme 2» del banner de la botella del Hub (2-dic-2026).
+   * Como `initialFrequency`, solo el valor INICIAL y el cambio se hace al confirmar. Un número
+   * que no esté entre las opciones se ignora.
+   */
+  initialBoxCount?: number;
 }) {
   // Más de MAX_BOXES cajas (9, 12 o 24, compradas así en el checkout), 1-dic-2026. La pantalla
   // enseña su plan real («Ahora: 12 cajas…») y el selector de 1 a 8 SIN ninguno marcado:
@@ -58,7 +65,13 @@ export function PlanOverlay({
   const overMax = exceedsMaxBoxes(subscription);
   /** Las cajas que tiene: las reales (con 1..8 cajas, las de siempre). */
   const currentBoxes = subscription.totalBoxes;
-  const [boxCount, setBoxCount] = useState<number | null>(overMax ? null : subscription.boxCount);
+  const [boxCount, setBoxCount] = useState<number | null>(
+    overMax
+      ? null
+      : initialBoxCount !== undefined && BOX_OPTIONS.includes(initialBoxCount)
+        ? initialBoxCount
+        : subscription.boxCount,
+  );
   const [frequency, setFrequency] = useState<Frequency>(
     initialFrequency ?? subscription.frequency,
   );

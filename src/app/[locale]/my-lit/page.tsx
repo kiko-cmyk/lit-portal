@@ -8,6 +8,7 @@ import { MobileHeader } from "@/components/MobileHeader";
 import { CollectionMiniGrid } from "@/components/CollectionMiniGrid";
 import { DeliveryCalendar } from "@/components/DeliveryCalendar";
 import { LoginScreen } from "@/components/LoginScreen";
+import { BottleUpsellBanner } from "@/components/BottleUpsellBanner";
 import { BrandBand, CardTitle, Lp2Card } from "@/components/Lp2";
 import { Lp2Loader } from "@/components/Lp2Loader";
 import { NextBoxHero, type NextBoxHeroVariant } from "@/components/NextBoxHero";
@@ -31,7 +32,7 @@ const ChargeNowOverlay = dynamic(() => import("@/components/ChargeNowOverlay").t
 const CancelTakeover = dynamic(() => import("@/components/CancelTakeover").then((m) => m.CancelTakeover));
 const ProfileSurveyOverlay = dynamic(() => import("@/components/ProfileSurveyOverlay").then((m) => m.ProfileSurveyOverlay));
 import { api, ApiClientError } from "@/lib/api-client";
-import { showsBottleUpsell } from "@/lib/bottle-upsell";
+import { bottleUpsellPreview, showsBottleUpsell } from "@/lib/bottle-upsell";
 import { T, useLang, useLangValue, usePageTitle } from "@/lib/i18n";
 import { clearJustSkipped, readJustSkipped, writeJustSkipped } from "@/lib/just-skipped";
 import { portalHref, COLLECTION_ENABLED } from "@/lib/portal-link";
@@ -81,6 +82,10 @@ export default function HubPage() {
   const [showSurvey, setShowSurvey] = useState(false);
   const [pendingSurvey, setPendingSurvey] = useState(false);
   const [planInitialFrequency, setPlanInitialFrequency] = useState<Frequency | undefined>();
+  // «Llevarme 2» del banner de la botella: abre «Tu plan» con 2 cajas ya marcadas (2-dic-2026).
+  const [planInitialBoxes, setPlanInitialBoxes] = useState<number | undefined>();
+  // `?botella=1` de la vista previa del banner para el equipo (lib/bottle-upsell.ts).
+  const [previewSearch, setPreviewSearch] = useState("");
   const [showChargeNow, setShowChargeNow] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [reactivating, setReactivating] = useState(false);
@@ -107,6 +112,7 @@ export default function HubPage() {
     const params = new URLSearchParams(window.location.search);
     const action = params.get("action");
     if (action === "skip") setShowSkip(true);
+    if (params.get("botella") === "1") setPreviewSearch(window.location.search);
     // El email de la campaña apunta aquí. Igual que `skip`, sobrevive al OAuth
     // porque LoginScreen preserva pathname+search. A diferencia de los overlays
     // de mutación, este NO se gatea con `!isPaused`: de un cliente pausado es
@@ -470,7 +476,9 @@ export default function HubPage() {
   }`;
   // Botella de regalo al pasar a 2 cajas o más (1-dic-2026): suscripción nueva de 1 caja y
   // cliente sin botella dada ni prometida. Ver lib/bottle-upsell.ts.
-  const bottleUpsell = showsBottleUpsell(sub, customer?.bottleAvailable);
+  // Desde el 2-dic-2026 va en un banner bajo el hero; con `?botella=1` lo ve también el equipo.
+  const bottleUpsell =
+    showsBottleUpsell(sub, customer?.bottleAvailable) || bottleUpsellPreview(customer?.email, previewSearch);
 
   // Days left of the 90-day drops hold (post-cancel only; null when there is
   // no hold). Display-only, re-derived on every render/refetch — sub-render
@@ -529,6 +537,16 @@ export default function HubPage() {
               chargeTotalCents={sub.chargeTotalCents}
             />
 
+            {/* Sin él cuando «Tu plan» no se puede tocar (cierre del envío o un cambio a medias). */}
+            {bottleUpsell && !sub.withinCutoff && !sub.pendingChange && (
+              <BottleUpsellBanner
+                onTake={() => {
+                  setPlanInitialBoxes(2);
+                  setShowPlan(true);
+                }}
+              />
+            )}
+
             <div className="mx-6 md:mx-0">
               <Lp2Card>
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -575,17 +593,11 @@ export default function HubPage() {
                   <QuickActionButton
                     icon={QAIcons.ChangePlan}
                     label={t({ en: "Change plan", es: "Cambiar plan" })}
-                    sub={
-                      bottleUpsell
-                        ? t({
-                            en: "With 2 or more boxes, your next delivery comes with a gift bottle",
-                            es: "Con 2 cajas o más, tu próximo envío lleva botella de regalo",
-                          })
-                        : t({
-                            en: "Boxes or how often it arrives",
-                            es: "Cajas o cada cuánto te llega",
-                          })
-                    }
+                    // La botella ya la cuenta el banner de arriba: aquí no se repite (2-dic-2026).
+                    sub={t({
+                      en: "Boxes or how often it arrives",
+                      es: "Cajas o cada cuánto te llega",
+                    })}
                     state={
                       <>
                         <span className="md:hidden">
@@ -702,7 +714,11 @@ export default function HubPage() {
           subscription={sub}
           bottleUpsell={bottleUpsell}
           initialFrequency={planInitialFrequency}
-          onClose={() => setShowPlan(false)}
+          initialBoxCount={planInitialBoxes}
+          onClose={() => {
+            setShowPlan(false);
+            setPlanInitialBoxes(undefined);
+          }}
           onUpdated={handlePlanUpdated}
         />
       )}

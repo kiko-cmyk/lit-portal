@@ -9,6 +9,8 @@
  * El portal NO decide quién se lleva la botella. Lo decide la máquina de las renovaciones, que lo
  * apunta en etiquetas del CLIENTE de Shopify: `botella-pendiente` (va en su próxima renovación),
  * `botella-en-espera` (prometida, a la espera de stock) y `botella-dada` (ya la tuvo, para siempre).
+ * Desde el 2-dic-2026 el aviso del Hub es un banner bajo el hero (components/BottleUpsellBanner.tsx);
+ * la tarjeta «Cambiar plan» vuelve a su texto de siempre para no decirlo dos veces.
  * Aquí solo se enseña el aviso a quien con 1 caja no se la va a llevar y subiendo sí:
  *   - suscripción de 1 caja,
  *   - dada de alta desde el corte (`createdAt` = `order_placed` de Seal, el mismo campo con el que
@@ -53,6 +55,17 @@ export function showsBottleUpsell(
   if (!sub || bottleAvailable !== true || sub.boxCount !== 1) return false;
   const placed = Date.parse(sub.createdAt ?? "");
   return Number.isFinite(placed) && placed >= Date.parse(BOTTLE_UPSELL_FROM);
+}
+
+/**
+ * Vista previa del banner para el equipo (Juan, 2-dic-2026): `?botella=1` con una cuenta @litsalt.com lo
+ * enseña aunque su suscripción no cumpla la regla (las del equipo son de antes del corte), para revisarlo
+ * en el portal real sin dar de alta una suscripción nueva de 1 caja. A un cliente nunca le cambia nada.
+ */
+export function bottleUpsellPreview(email: string | null | undefined, search: string): boolean {
+  if (!BOTTLE_UPSELL_ON) return false;
+  const staff = /@litsalt\.com$/i.test((email ?? "").trim());
+  return staff && new URLSearchParams(search).get("botella") === "1";
 }
 
 /**
