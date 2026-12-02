@@ -89,8 +89,10 @@ check(
     banner.includes('es: "gratis?"') &&
     banner.includes('es="Cambiar plan a 2 cajas"') &&
     banner.includes('es: "28,90€"') &&
+    banner.includes('es: "0€"') &&
+    /<s\b/.test(banner) &&
     ["Tapa de asa", "Acero inoxidable", "600 ml", "Se mantiene fría toda la sesión"].every((f) => banner.includes(`es: "${f}"`)),
-  "BottleUpsellBanner.tsx: «¿Quieres la botella LIT gratis?», «Valorada en 28,90€», el texto, las 4 características y el botón «Cambiar plan a 2 cajas» (Juan, 2-dic-2026)",
+  "BottleUpsellBanner.tsx: «¿Quieres la botella LIT gratis?», 28,90€ tachado y 0€, el texto, las 4 características y el botón «Cambiar plan a 2 cajas» (Juan, 2-dic-2026)",
 );
 // Unidad con el de referidos (Juan, 2-dic-2026): el mismo negro, el mismo crema y la misma sombra.
 const referral = read("src/components/ReferralCard.tsx");
