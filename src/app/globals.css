@@ -227,9 +227,10 @@ button:disabled,
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23323743' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='M13 6l6 6-6 6'/%3E%3C/svg%3E");
   }
   /* Banner de la botella bajo el hero (components/BottleUpsellBanner.tsx, 2-dic-2026), con los colores del
-     de referidos. Desde 1280 px, tres columnas: titular y valor · descripción y botón · el dibujo a la
-     derecha del todo. De 1024 a 1279, el texto a la izquierda, uno debajo de otro, y el dibujo a la
-     derecha. Por debajo, apilado: titular y valor, descripción, dibujo y botón. */
+     de referidos. Desde 1024 px, el texto a la izquierda (titular, descripción y botón, uno debajo de otro)
+     y el dibujo de la botella al lado: de 1024 a 1279 en 400 px a la derecha; desde 1280 el texto se queda
+     en 440 px y el dibujo ocupa el resto (centro y derecha). Por debajo de 1024, apilado: titular,
+     descripción, dibujo y botón. El precio tachado va aparte, arriba a la derecha de la tarjeta. */
   .lp2-bottle-grid {
     display: grid;
     grid-template-areas: "title" "desc" "fig" "cta";
@@ -246,16 +247,8 @@ button:disabled,
   }
   @media (min-width: 1280px) {
     .lp2-bottle-grid {
-      grid-template-columns: auto minmax(0, 300px) minmax(0, 1fr);
-      grid-template-areas: "title desc fig" "title cta fig";
+      grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
       column-gap: 48px;
-      row-gap: 18px;
-    }
-    .lp2-bottle-grid > p {
-      align-self: end;
-    }
-    .lp2-bottle-grid > button {
-      align-self: start;
     }
   }
   .lp2-ghost {
