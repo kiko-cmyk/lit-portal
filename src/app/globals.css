@@ -226,29 +226,36 @@ button:disabled,
   .lp2-cta--lime::after {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23323743' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='M13 6l6 6-6 6'/%3E%3C/svg%3E");
   }
-  /* Banner de la botella bajo el hero (components/BottleUpsellBanner.tsx, 2-dic-2026), con el estilo del
-     de referidos. Hasta 1023 px, uno debajo de otro: titular, dibujo de la botella, texto y botón. De 1024
-     a 1279, el titular y el dibujo arriba y el texto con el botón en una franja debajo (apilado quedaba
-     muy alto). Desde 1280, tres columnas como allí: titular a la izquierda, la imagen en el centro y el
-     texto a la derecha. */
+  /* Banner de la botella bajo el hero (components/BottleUpsellBanner.tsx, 2-dic-2026), con los colores del
+     de referidos. Desde 1280 px, tres columnas: titular y valor · descripción y botón · el dibujo a la
+     derecha del todo. De 1024 a 1279, el texto a la izquierda, uno debajo de otro, y el dibujo a la
+     derecha. Por debajo, apilado: titular y valor, descripción, dibujo y botón. */
   .lp2-bottle-grid {
     display: grid;
-    grid-template-areas: "title" "fig" "side";
-    row-gap: 20px;
+    grid-template-areas: "title" "desc" "fig" "cta";
+    row-gap: 18px;
   }
   @media (min-width: 1024px) {
     .lp2-bottle-grid {
-      grid-template-columns: auto minmax(0, 1fr);
-      grid-template-areas: "title fig" "side side";
+      grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+      grid-template-areas: "title fig" "desc fig" "cta fig";
       column-gap: 40px;
-      row-gap: 24px;
+      row-gap: 16px;
       align-items: center;
     }
   }
   @media (min-width: 1280px) {
     .lp2-bottle-grid {
-      grid-template-columns: auto minmax(0, 1fr) minmax(0, 340px);
-      grid-template-areas: "title fig side";
+      grid-template-columns: auto minmax(0, 300px) minmax(0, 1fr);
+      grid-template-areas: "title desc fig" "title cta fig";
+      column-gap: 48px;
+      row-gap: 18px;
+    }
+    .lp2-bottle-grid > p {
+      align-self: end;
+    }
+    .lp2-bottle-grid > button {
+      align-self: start;
     }
   }
   .lp2-ghost {

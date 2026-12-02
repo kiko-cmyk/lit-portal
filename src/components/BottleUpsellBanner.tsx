@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 import diagram from "@/assets/botella/botella-diagrama.webp";
 import { T, useLang, useLangValue } from "@/lib/i18n";
 
@@ -50,29 +50,8 @@ const FEATURES: ReadonlyArray<{
   },
 ];
 
-/**
- * «Valorada en 28,90€» como un rótulo más del dibujo, el quinto, junto a la base de la botella (Juan,
- * 2-dic-2026: «ponlo de otra manera en otro lugar»; antes iba como subtítulo bajo el titular). Su sitio,
- * medido en el recorte como los otros: a la altura del 86 % de la imagen el borde izquierdo de la botella
- * está al 3,82 % de su ancho → la línea acaba en 50% − fh·0,1781 y va al 15,24 % del alto desde abajo.
- */
-const VALUE_STYLE: CSSProperties = { left: 0, width: "calc(50% - var(--fh) * 0.1781)", bottom: "15.24%" };
-
 /** La línea de puntos bajo cada rótulo, la de la landing en el crema del banner de referidos. */
 const DOTS = "radial-gradient(circle, rgba(242,238,225,.6) .9px, transparent 1.25px) 0 100% / 5px 3px repeat-x";
-
-function Label({ side, style, children }: { side: "l" | "r"; style: CSSProperties; children: ReactNode }) {
-  return (
-    <li
-      className={`absolute m-0 pb-[7px] text-[10.5px] font-medium uppercase leading-[1.25] tracking-[0.08em] text-[#F2EEE1]/90 lg:text-[11px] ${
-        side === "l" ? "pr-2.5 text-left lg:pr-4" : "pl-2.5 text-right lg:pl-4"
-      }`}
-      style={{ ...style, background: DOTS }}
-    >
-      {children}
-    </li>
-  );
-}
 
 /**
  * Banner de la botella bajo el hero del Hub (Juan, 2-dic-2026): «debería haber un banner debajo del
@@ -82,18 +61,19 @@ function Label({ side, style, children }: { side: "l" | "r"; style: CSSPropertie
  * cliente sin botella dada ni prometida. El botón abre «Tu plan» con 2 cajas ya marcadas; el cambio
  * solo se hace al confirmar allí, con el precio delante.
  *
- * Quinta vuelta (Juan, 2-dic-2026): «el estilo del banner que sea como el de referidos, mismos colores y
- * estilo, que haya unidad». Así que lleva lo de ReferralCard tal cual: el negro #16130C, el crema
- * #F2EEE1, el gris cálido #cfc8b6 del texto, el radio, el relleno y la sombra, y el titular con sus
- * medidas (clamp 28-44 px, una línea fina y la negrita, la palabra que importa en amarillo). Como allí,
- * la imagen va en el centro, entre el titular y el texto: aquí el dibujo de la botella de la landing C
- * (`nw-lp2-botella-diagrama.webp` reducido a 480 px de alto, 14 KB) con sus rótulos en HTML y un brillo
- * lima detrás para que el tapón negro no se pierda en el negro. Sin antetítulo (regla de Juan).
+ * Los colores, el radio, el relleno y la sombra son los de ReferralCard (Juan: «que haya unidad»): el
+ * negro #16130C, el crema #F2EEE1 y el gris cálido #cfc8b6 del texto. Sin antetítulo (regla de Juan).
  *
- * Tres columnas desde 1280 px (titular · dibujo · texto y botón); de 1024 a 1279, titular y dibujo
- * arriba y el texto con el botón en una franja debajo; por debajo de 1024, uno debajo de otro: titular,
- * dibujo, texto y botón (en móvil el dibujo algo más alto, 176 px, para que «Valorada en 28,90€», que
- * ahí parte en dos líneas, no se pegue a «600 ml»).
+ * Reparto (sexta vuelta, Juan, 2-dic-2026): el titular en DOS filas («¿QUIERES LA» / «BOTELLA LIT
+ * GRATIS?») y debajo «Valorada en 28,90€», que destaque (más grande que un subtítulo y el precio en
+ * amarillo); a su derecha la descripción y el botón, y luego la imagen, a la derecha del todo. «Valorada»
+ * NO va en el dibujo como si fuera una característica (lo probamos en la quinta vuelta y no). La imagen es
+ * el dibujo de la botella de la landing C (`nw-lp2-botella-diagrama.webp` reducido a 480 px de alto,
+ * 14 KB) con sus 4 rótulos en HTML y un brillo lima detrás para que el tapón negro no se pierda.
+ *
+ * Tres columnas desde 1280 px (titular y valor · descripción y botón · dibujo). De 1024 a 1279, el texto a
+ * la izquierda (titular, valor, descripción y botón, uno debajo de otro) y el dibujo a la derecha. Por
+ * debajo de 1024, todo apilado: titular, valor, descripción, dibujo y botón.
  */
 export function BottleUpsellBanner({ onTake }: { onTake: () => void }) {
   const t = useLang();
@@ -108,24 +88,51 @@ export function BottleUpsellBanner({ onTake }: { onTake: () => void }) {
       }}
     >
       <div className="lp2-bottle-grid">
-        {/* El titular del de referidos: tamaño, interlineado y espaciado iguales; primera línea fina y la
-            negrita debajo, con «gratis?» en amarillo como allí los 10€. */}
-        <h2
-          className="m-0 uppercase leading-[1.02] tracking-[0.01em] [grid-area:title]"
-          style={{ fontFamily: "var(--font-display)", fontSize: "clamp(28px, 7.6vw, 44px)" }}
+        <div className="min-w-0 [grid-area:title]">
+          {/* Dos filas fijas: la fina y la negrita, con «gratis?» en amarillo. El tamaño, el del de referidos
+              (hasta 40 px) pero bajando con el ancho para que «BOTELLA LIT GRATIS?» quepa en una fila
+              también en un móvil de 360. */}
+          <h2
+            className="m-0 uppercase leading-[1.02] tracking-[0.01em]"
+            style={{ fontFamily: "var(--font-display)", fontSize: "clamp(22px, 6.6vw, 40px)" }}
+          >
+            <span className="block font-light">{t({ en: "Want the", es: "¿Quieres la" })}</span>
+            <span className="block whitespace-nowrap font-semibold">
+              {t({ en: "LIT bottle", es: "botella LIT" })}{" "}
+              <span className="text-[color:var(--color-bold-yellow)]">{t({ en: "for free?", es: "gratis?" })}</span>
+            </span>
+          </h2>
+          {/* El valor bajo el titular, en frase (nunca etiqueta + cifra) y destacado: en Clash, a algo más de
+              la mitad del titular, y el precio en negrita y amarillo, como los 10€ del de referidos. */}
+          <p
+            className="m-0 mt-2.5 font-light uppercase leading-[1.1] tracking-[0.01em]"
+            style={{ fontFamily: "var(--font-display)", fontSize: "clamp(17px, 4.6vw, 24px)" }}
+          >
+            {t({ en: "Worth", es: "Valorada en" })}{" "}
+            <span className="whitespace-nowrap font-semibold text-[color:var(--color-bold-yellow)]">{value}</span>
+          </p>
+        </div>
+
+        <p className="m-0 min-w-0 text-[14px] leading-[1.55] text-[#cfc8b6] [grid-area:desc] md:text-[15px]">
+          <T
+            en="Switch your plan to 2 or more boxes and your next delivery will come with a gift bottle."
+            es="Si cambias tu plan a 2 cajas o más, tu próximo envío llevará botella de regalo."
+          />
+        </p>
+
+        <button
+          type="button"
+          onClick={onTake}
+          className="lp2-cta lp2-cta--lime [grid-area:cta] md:w-auto md:justify-self-start md:px-8"
         >
-          <span className="block font-light">{t({ en: "Want the", es: "¿Quieres la" })}</span>
-          <span className="block font-semibold">{t({ en: "LIT bottle", es: "botella LIT" })}</span>
-          <span className="block font-semibold text-[color:var(--color-bold-yellow)]">
-            {t({ en: "for free?", es: "gratis?" })}
-          </span>
-        </h2>
+          <T en="Switch to 2 boxes" es="Cambiar plan a 2 cajas" />
+        </button>
 
         {/* El dibujo de la landing: la botella centrada y los rótulos a los lados, con la línea de puntos
             hasta su borde. Todo cuelga de `--fh` (alto del dibujo). */}
         <figure
           aria-label={t({ en: "LIT bottle features", es: "Características de la botella LIT" })}
-          className="relative m-0 mx-auto w-full max-w-[340px] [--fh:176px] [grid-area:fig] md:max-w-[440px] md:[--fh:184px]"
+          className="relative m-0 mx-auto w-full max-w-[340px] [--fh:168px] [grid-area:fig] md:max-w-[440px] md:[--fh:184px] lg:mr-0"
           style={{ height: "var(--fh)" }}
         >
           <span
@@ -157,7 +164,13 @@ export function BottleUpsellBanner({ onTake }: { onTake: () => void }) {
             {FEATURES.map((f) => {
               const parts = f.parts ? (lang === "en" ? f.parts.en : f.parts.es) : null;
               return (
-                <Label key={f.es} side={f.side} style={f.style}>
+                <li
+                  key={f.es}
+                  className={`absolute m-0 pb-[7px] text-[10.5px] font-medium uppercase leading-[1.25] tracking-[0.08em] text-[#F2EEE1]/90 lg:text-[11px] ${
+                    f.side === "l" ? "pr-2.5 text-left lg:pr-4" : "pl-2.5 text-right lg:pl-4"
+                  }`}
+                  style={{ ...f.style, background: DOTS }}
+                >
                   {parts ? (
                     <>
                       <span className="whitespace-nowrap">{parts[0]}</span>{" "}
@@ -166,34 +179,11 @@ export function BottleUpsellBanner({ onTake }: { onTake: () => void }) {
                   ) : (
                     t(f)
                   )}
-                </Label>
+                </li>
               );
             })}
-            <Label side="l" style={VALUE_STYLE}>
-              {t({ en: "Worth", es: "Valorada en" })}{" "}
-              <span className="whitespace-nowrap font-semibold text-[color:var(--color-bold-yellow)]">{value}</span>
-            </Label>
           </ul>
         </figure>
-
-        {/* El texto y el botón, en la columna de la derecha como el texto y el código del de referidos.
-            Entre 1024 y 1279 px van en una franja bajo el titular y el dibujo, el texto a la izquierda y el
-            botón a la derecha. */}
-        <div className="min-w-0 [grid-area:side] lg:flex lg:items-center lg:justify-between lg:gap-8 xl:block">
-          <p className="m-0 min-w-0 text-[14px] leading-[1.55] text-[#cfc8b6] md:text-[15px]">
-            <T
-              en="Switch your plan to 2 or more boxes and your next delivery will come with a gift bottle."
-              es="Si cambias tu plan a 2 cajas o más, tu próximo envío llevará botella de regalo."
-            />
-          </p>
-          <button
-            type="button"
-            onClick={onTake}
-            className="lp2-cta lp2-cta--lime mt-5 shrink-0 md:w-auto md:px-8 lg:mt-0 xl:mt-5"
-          >
-            <T en="Switch to 2 boxes" es="Cambiar plan a 2 cajas" />
-          </button>
-        </div>
       </div>
     </section>
   );
