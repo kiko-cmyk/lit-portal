@@ -92,6 +92,13 @@ check(
     ["Tapa de asa", "Acero inoxidable", "600 ml", "Se mantiene fría toda la sesión"].every((f) => banner.includes(`es: "${f}"`)),
   "BottleUpsellBanner.tsx: «¿Quieres la botella LIT gratis?», «Valorada en 28,90€», el texto, las 4 características y el botón «Cambiar plan a 2 cajas» (Juan, 2-dic-2026)",
 );
+// Unidad con el de referidos (Juan, 2-dic-2026): el mismo negro, el mismo crema y la misma sombra.
+const referral = read("src/components/ReferralCard.tsx");
+check(
+  "el banner de la botella lleva los colores y la sombra del de referidos",
+  ["bg-[#16130C]", "text-[#F2EEE1]", "0 26px 54px -22px rgba(30,24,12,0.5)"].every((c) => banner.includes(c) && referral.includes(c)),
+  "BottleUpsellBanner.tsx y ReferralCard.tsx: bg-[#16130C], text-[#F2EEE1] y la misma sombra",
+);
 check(
   "el Hub enseña el banner justo bajo el hero, solo con el aviso y con el plan tocable",
   /chargeTotalCents=\{sub\.chargeTotalCents\}\s*\/>\s*\{\/\*[^*]*\*\/\}\s*\{bottleUpsell && !sub\.withinCutoff && !sub\.pendingChange && \(\s*<BottleUpsellBanner/.test(hub),
