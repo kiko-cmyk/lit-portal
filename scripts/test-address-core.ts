@@ -314,6 +314,7 @@ const run = async () => {
     check("un CP inválido es de diseño", isByDesignFailure("invalid_postal_code"));
     check("Seal saturado NO es de diseño", !isByDesignFailure("seal_busy"));
     check("no encontrar la suscripción NO es de diseño", !isByDesignFailure("subscription_not_found"));
+    check("una suscripción cancelada o pausada es de diseño (LIT-883)", isByDesignFailure("subscription_not_active"));
     check("un timeout NO es de diseño", !isByDesignFailure("upstream_timeout:seal"));
   }
 
@@ -348,6 +349,13 @@ const run = async () => {
         new ApiHttpError(429, "rate_limited", "Too many requests. Retry in 42s."),
       );
       check("el limitador haciendo su trabajo NO avisa", posted.length === 1, `${posted.length} avisos`);
+      // LIT-883: tres avisos rojos en noviembre de clientes con la sub cancelada que le pedían
+      // al bot un cambio de dirección. `lit-webhooks` ya los pasa a una persona.
+      await reportAddressSaveFailure(
+        { path: "/api/internal/subscription/address", sealSubscriptionId: 12345678, mode: "read" },
+        new ApiHttpError(409, "subscription_not_active", "Subscription 12345678 is CANCELLED"),
+      );
+      check("el bot con una sub cancelada NO avisa", posted.length === 1, `${posted.length} avisos`);
 
       // PII: el mensaje de `subscription_not_found` llevaba el email dentro, y
       // el de SealApiError arrastra el cuerpo crudo de Seal. A Slack no va.

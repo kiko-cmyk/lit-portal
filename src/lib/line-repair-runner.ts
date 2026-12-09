@@ -201,6 +201,16 @@ export async function processRepairIntent(intent: RepairIntentRow, opts: RepairR
   // puede haber cambiado su plan por otra vía (soporte, el admin de Seal). Aplicar
   // entonces un line-set viejo no es reparar, es revertirle un cambio que sí pidió.
   if (plan.kind === "foreign") {
+    // Desde el `after()` de la ruta, lo «ajeno» tampoco se cierra (LIT-883, 9-dic-2026): se
+    // deja la fila para el cron, que decide con Seal en reposo y, si sigue siendo ajeno,
+    // cierra y avisa igual que aquí. La 17085762 (3-nov): el `after()` leyó 3 s después de
+    // que Seal apuntara la retirada del pack viejo, todavía lo vio con un item id que no era
+    // el de la foto, cerró la red como `failed` y avisó `mix_repair_stale_boxes`. La sub
+    // acabó tal cual se pidió (una línea, 85,05) sin otra escritura en Seal hasta el 2-dic.
+    if (opts.source === "plan-route-after") {
+      await bump(`el after() leyó algo que esta intención no explica (${plan.reason}): decide el cron`);
+      return "deferred";
+    }
     if (!(await closeAndRecord("failed", `cambio ajeno: ${plan.reason}`, "repair_failed", sub, `cambio ajeno: ${plan.reason}`))) {
       return "skipped";
     }
