@@ -2456,23 +2456,18 @@ export async function changePlan(
           `A line landed as one-time (product not attached to the selling plan). Contact support.`,
         );
       }
-      if (!moneyMatches) {
-        // Money first: it is the most consequential mismatch and the early warning that
-        // Seal is not honouring our per-unit price.
-        alertSlackError({
-          path: "/api/subscription/plan",
-          code: `mix_price_mismatch:${sealSubscriptionId}`,
-          msg:
-            `sub ${sealSubscriptionId}: after the change Seal charges ${actualCents}c but the ` +
-            `${targetPlan.boxCount}-box tier is ${targetPlan.totalCents}c. Seal may be ignoring the ` +
-            `per-unit price we send. Verify before the next charge.`,
-          customerId: ctx.customerId,
-        });
-      }
       if (!linesMatch || !moneyMatches) {
         // Esta lectura es UNA y puede ir por detrás de Seal, igual que la del restore. Se
         // pasa el relevo: el `after()` espera a ver lo pedido y converge con la lógica del
         // cron (que corrige también precios con `edit_items`), y el cron hace de red.
+        //
+        // SIN AVISO AUNQUE EL IMPORTE NO CUADRE (LIT-883, 9-dic-2026). Aquí salía antes
+        // `mix_price_mismatch` a #server-errors. Los cuatro de nov-dic (17085762, 13996290,
+        // 12845111 y 14069262) fueron esta misma lectura a medio aplicar: 2264c es una línea
+        // de tres, 4529c son dos y 17010c el pack viejo junto al nuevo. En tres, el `after()`
+        // cerró «el cambio había entrado entero» unos 4 s después, la cuarta acabó igual de
+        // bien y ninguna cobró mal. El relevo ya es la relectura: si el descuadre sigue, la
+        // red avisa sola (`mix_repair_*`), y si no se puede armar avisa `handover_unarmed`.
         return await handOverToBackground(
           `verificación no cuadra (líneas ${linesMatch ? "ok" : "NO"}, importe ${moneyMatches ? "ok" : "NO"})`,
         );

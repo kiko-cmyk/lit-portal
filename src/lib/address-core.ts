@@ -406,6 +406,11 @@ const BY_DESIGN_FAILURES = new Set([
   // "no se guardó" de un cliente al que sí se le guardó. Cuando el limitador
   // falla de verdad ya avisa por su cuenta (`rate_limit_rpc_error`).
   "rate_limited",
+  // Suscripción cancelada o pausada (LIT-883, 9-dic-2026). Solo la lanza la entrada del bot:
+  // alguien con la sub cancelada le pide al bot un cambio de dirección y `lit-webhooks` ya lo
+  // pasa a una persona. Los tres avisos de noviembre fueron así. La ruta del cliente no la
+  // lanza, porque resuelve la sub activa desde la sesión.
+  "subscription_not_active",
 ]);
 
 /**

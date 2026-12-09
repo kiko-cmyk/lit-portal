@@ -74,6 +74,12 @@ check(
   /if \(armedDate\) \{[\s\S]{0,260}?\} else \{\s*finalNextShipDate = null;/.test(plan),
   "Lo que Seal enseña a mitad de regenerar no lo sujeta nada y puede caer antes de la fecha del cliente.",
 );
+check(
+  "un importe que no cuadra al verificar pasa el relevo sin avisar antes (LIT-883)",
+  !/mix_price_mismatch/.test(plan) &&
+    /if \(!linesMatch \|\| !moneyMatches\) \{\s*return await handOverToBackground\(/.test(plan),
+  "La verificación lee a medio aplicar (los cuatro avisos de nov-dic cobraban bien). El relevo relee y la red avisa sola si el descuadre sigue; un aviso antes vuelve a llenar #server-errors de falsas alarmas.",
+);
 
 console.log("\n── pantallas ──\n");
 
