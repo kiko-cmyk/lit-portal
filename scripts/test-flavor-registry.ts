@@ -15,15 +15,18 @@
  * cuadre con su composición (las 40 de Raw se copiaron a mano de creadas.json, y un
  * id o una mezcla mal puestos se leen en silencio como otra cosa), y la puerta de
  * lanzamiento (Raw se lee desde ya, pero no se ofrece antes de las 17:00 de Madrid).
+ *
+ * Chocolate (2026-12-23, edición limitada) es el quinto: sin «Salty» en el nombre, SKU
+ * suelto SC30 y «C» en el pack; se ofrece desde el despliegue (sin `offerableFrom`).
  */
 import {
   ALL_FLAVORS, FLAVORS, FLAVOR_KEYS, PACK4_BOXES, PACK4_VARIANTS, PACK4_OT_VARIANTS,
   PACK4_BY_VARIANT, pack4VariantForComposition, variantForFlavorBox,
   BOX_COUNT_BY_VARIANT, FLAVOR_BY_VARIANT, flavorKeyForProductId, type FlavorKey,
   RAW_OFFERABLE_FROM, isFlavorOfferable, offerableFlavorKeys, flavorsNotYetOffered,
-  flavorChoices, REGISTRY_BOX_COUNTS,
+  flavorChoices, REGISTRY_BOX_COUNTS, flavorLabel,
 } from "../src/lib/seal-plans";
-import { planTargetLines, ladderTotalCents, MAX_BOXES } from "../src/lib/mix";
+import { planTargetLines, ladderTotalCents, MAX_BOXES, compositionLabel, rangePrefix, shortLabel } from "../src/lib/mix";
 import { compositionFromOrderLines, boxCountFromOrderLines } from "../src/lib/order-lines";
 
 type Pack4Comp = (typeof PACK4_VARIANTS)[number]["composition"];
@@ -100,7 +103,8 @@ for (const f of ALL_FLAVORS) {
 
 // 6) TODAS las mezclas posibles de 1..MAX_BOXES cajas resuelven por el camino real
 //    y cuadran con la escalera. Con k sabores son C(n+k-1, k-1) por tamaño: de 1 a 6
-//    cajas, 83 con 3 y 209 con 4; de 1 a 8 (el tope desde el 1-dic-2026), 494 con 4. Es
+//    cajas, 83 con 3, 209 con 4 y 461 con 5; de 1 a 8 (el tope desde el 1-dic-2026), 494
+//    con 4 y 1286 con 5 (Chocolate, 2026-12-23). Es
 //    la red que caza "he añadido un sabor pero falta una variante de pack", y con 8 cajas
 //    también "falta la variante de uno de los dos packs".
 //    Hasta Raw recorría los 3 primeros sabores a mano ([a, b, c]): el cuarto habría
@@ -128,9 +132,12 @@ for (const f of ALL_FLAVORS) {
   }
   const comb = (a: number, b: number) => { let r = 1; for (let i = 1; i <= b; i++) r = (r * (a - b + i)) / i; return r; };
   const hasta = (max: number) => Array.from({ length: max }, (_, i) => i + 1).reduce((s, n) => s + comb(n + k - 1, k - 1), 0);
-  check(k < 4 || hasta(6) === 209, `con ${k} sabores son 209 mezclas de 1..6 cajas (${hasta(6)})`);
+  // Las cifras a mano, por nº de sabores: un sabor nuevo sin su fila aquí falla, y obliga a mirarlas.
+  const DE_1_A_6: Record<number, number> = { 3: 83, 4: 209, 5: 461 };
+  const DE_1_A_8: Record<number, number> = { 4: 494, 5: 1286 };
+  check(hasta(6) === DE_1_A_6[k], `con ${k} sabores son ${DE_1_A_6[k]} mezclas de 1..6 cajas (${hasta(6)})`);
   const esperadas = hasta(MAX_BOXES);
-  check(k < 4 || MAX_BOXES !== 8 || esperadas === 494, `con ${k} sabores son 494 mezclas de 1..8 cajas (${esperadas})`);
+  check(MAX_BOXES !== 8 || esperadas === DE_1_A_8[k], `con ${k} sabores son ${DE_1_A_8[k]} mezclas de 1..8 cajas (${esperadas})`);
   check(probadas === esperadas, `se prueban las ${esperadas} mezclas de 1..${MAX_BOXES} cajas (${probadas})`);
   check(malas === 0, `las ${probadas} mezclas resuelven y cuadran con la escalera (${malas} malas)`);
 }
@@ -144,7 +151,7 @@ for (const f of ALL_FLAVORS) {
   // Letra del sabor dentro del SKU del pack: NO es skuPrefix (Lemon es SL30 pero «L»
   // en el pack). Record<FlavorKey>, así que un sabor nuevo obliga a declararla.
   const PACK_LETTER: Record<FlavorKey, string> = {
-    "salty-lemon": "L", "salty-watermelon": "W", "salty-peach": "P", "salty-raw": "R",
+    "salty-lemon": "L", "salty-watermelon": "W", "salty-peach": "P", "salty-raw": "R", "salty-chocolate": "C",
   };
   const skuDe = (comp: Pack4Comp) =>
     "PACK4-" + FLAVOR_KEYS.map((f) => {
@@ -176,9 +183,11 @@ for (const f of ALL_FLAVORS) {
 {
   const R: FlavorKey = "salty-raw";
   const conRaw = [...PACK4_VARIANTS, ...PACK4_OT_VARIANTS].filter((v) => v.composition.some((c) => c.flavor === R));
-  check(conRaw.length === 40, `40 variantes de pack llevan Raw: 20 de suscripción y 20 de compra única (${conRaw.length})`);
+  // 20 de suscripción y 20 de compra única desde el 29-oct; con Chocolate (23-dic), 15 más
+  // en cada pack que llevan Raw y Chocolate (2L1R1C, 3R1C…): 35 + 35.
+  check(conRaw.length === 70, `70 variantes de pack llevan Raw: 35 de suscripción y 35 de compra única (${conRaw.length})`);
   check(conRaw.every((v) => PACK4_BY_VARIANT[v.variantId] === v && BOX_COUNT_BY_VARIANT[v.variantId] === PACK4_BOXES),
-    "PACK4_BY_VARIANT y BOX_COUNT_BY_VARIANT resuelven las 40 (4 cajas, su mezcla)");
+    "PACK4_BY_VARIANT y BOX_COUNT_BY_VARIANT resuelven las 70 (4 cajas, su mezcla)");
   check(pack4VariantForComposition([{ flavor: R, boxes: 4 }])?.variantId === "67811579330950", "4 Raw → PACK4-4R 67811579330950");
   check(
     pack4VariantForComposition([
@@ -222,7 +231,7 @@ for (const f of ALL_FLAVORS) {
   check(FLAVORS[R].offerableFrom === RAW_OFFERABLE_FROM, "Raw lleva esa fecha en el registro");
   check(!isFlavorOfferable(R, ANTES) && isFlavorOfferable(R, HORA), "Raw: no a las 16:59:59 de Madrid, sí a las 17:00:00");
   check(FLAVOR_KEYS.filter((k) => k !== R).every((k) => isFlavorOfferable(k, 0)), "los otros sabores, desde siempre");
-  check(offerableFlavorKeys(ANTES).join() === "salty-lemon,salty-watermelon,salty-peach", `antes: ${offerableFlavorKeys(ANTES).join()}`);
+  check(offerableFlavorKeys(ANTES).join() === FLAVOR_KEYS.filter((k) => k !== R).join(), `antes: todos menos Raw (${offerableFlavorKeys(ANTES).join()})`);
   check(offerableFlavorKeys(HORA).join() === FLAVOR_KEYS.join(), `a la hora: ${offerableFlavorKeys(HORA).join()}`);
 
   check(flavorsNotYetOffered([{ flavor: L, boxes: 1 }], [{ flavor: R, boxes: 1 }], ANTES).join() === R, "antes: cambiar a Raw se bloquea");
@@ -240,13 +249,61 @@ for (const f of ALL_FLAVORS) {
 
   check(flavorChoices(offerableFlavorKeys(ANTES)).every((f) => f.key !== R), "pantalla antes: Raw no sale");
   check(flavorChoices(offerableFlavorKeys(ANTES), [R]).some((f) => f.key === R), "pantalla antes: sale si la sub ya lo lleva");
-  check(flavorChoices(offerableFlavorKeys(HORA)).map((f) => f.key).join() === FLAVOR_KEYS.join(), "pantalla a la hora: los 4, en orden de registro");
+  check(flavorChoices(offerableFlavorKeys(HORA)).map((f) => f.key).join() === FLAVOR_KEYS.join(), "pantalla a la hora: todos, en orden de registro");
 
   // Fallar cerrado: una fecha ilegible no ofrece el sabor.
   const real = FLAVORS[R].offerableFrom;
   FLAVORS[R].offerableFrom = "29 de octubre";
   check(!isFlavorOfferable(R, HORA + 365 * 86_400_000), "una fecha ilegible cuenta como «todavía no»");
   FLAVORS[R].offerableFrom = real;
+}
+
+// 10) Chocolate (2026-12-23, edición limitada): quinto sabor, sin «Salty», se lee y se
+//     ofrece desde el despliegue. IDs leídos de la tienda por Admin GraphQL ese día.
+{
+  const C: FlavorKey = "salty-chocolate";
+  check(FLAVOR_KEYS.length === 5 && FLAVOR_KEYS[4] === C, `Chocolate es el quinto sabor del registro (${FLAVOR_KEYS.join()})`);
+  check(FLAVORS[C].label === "Chocolate" && flavorLabel(C) === "Chocolate", "se llama «Chocolate», sin «Salty» (Juan)");
+  check(shortLabel(C) === "Chocolate" && rangePrefix(C) === "", "nombre corto «Chocolate» y sin prefijo de gama");
+  check(rangePrefix("salty-lemon") === "Salty" && rangePrefix("salty-mango") === "Salty",
+    "los demás, y un sabor aún desconocido salty-*, siguen con «Salty» encima");
+  check(compositionLabel([{ flavor: "salty-lemon", boxes: 2 }, { flavor: C, boxes: 1 }]) === "2× Lemon · 1× Chocolate",
+    `mezcla «2× Lemon · 1× Chocolate» (${compositionLabel([{ flavor: "salty-lemon", boxes: 2 }, { flavor: C, boxes: 1 }])})`);
+  check(compositionLabel([{ flavor: C, boxes: 3 }]) === "Chocolate", "solo Chocolate: «Chocolate» tal cual");
+  check(FLAVORS[C].productId === "16827769454982" && FLAVORS[C].skuPrefix === "SC", "producto 16827769454982 y SKU suelto SC30");
+  check(FLAVORS[C].variantByBoxCount[1] === "68894386127238" && FLAVOR_BY_VARIANT["68894386127238"] === C,
+    "SC30 68894386127238 se lee como Chocolate");
+  check(flavorKeyForProductId("16827769454982") === C, "el producto de suscripción de Chocolate se lee como Chocolate");
+  check(!FLAVORS[C].offerableFrom && isFlavorOfferable(C), "se ofrece ya (sin fecha de entrada)");
+
+  const conC = [...PACK4_VARIANTS, ...PACK4_OT_VARIANTS].filter((v) => v.composition.some((c) => c.flavor === C));
+  check(conC.length === 70, `70 variantes de pack llevan Chocolate: 35 de suscripción y 35 de compra única (${conC.length})`);
+  check(PACK4_VARIANTS.length === 70 && PACK4_OT_VARIANTS.length === 70, `70 mezclas por pack (${PACK4_VARIANTS.length}/${PACK4_OT_VARIANTS.length})`);
+  check(conC.every((v) => PACK4_BY_VARIANT[v.variantId] === v && BOX_COUNT_BY_VARIANT[v.variantId] === PACK4_BOXES),
+    "PACK4_BY_VARIANT y BOX_COUNT_BY_VARIANT resuelven las 70 (4 cajas, su mezcla)");
+  check(pack4VariantForComposition([{ flavor: C, boxes: 4 }])?.variantId === "68895514886534", "4 Chocolate → PACK4-4C 68895514886534");
+  // El pack regalo de la web: 3 elegidas + 1 de Chocolate de regalo, p. ej. 2L+1W+1C.
+  check(
+    pack4VariantForComposition([
+      { flavor: C, boxes: 1 }, { flavor: "salty-watermelon", boxes: 1 }, { flavor: "salty-lemon", boxes: 2 },
+    ])?.variantId === "68895513805190",
+    "2 Lemon + 1 Watermelon + 1 Chocolate, en cualquier orden → PACK4-2L1W1C 68895513805190",
+  );
+  const plan5 = planTargetLines([{ flavor: C, boxes: 5 }], { oneBoxCents: 2835, pack4Cents: 8505 });
+  check(plan5.lines.map((l) => `${l.sku}×${l.quantity}`).sort().join() === "PACK4-4C×1,SC30×1", "5 Chocolate = PACK4-4C + SC30 suelta");
+  const plan8 = planTargetLines([{ flavor: C, boxes: 1 }, { flavor: "salty-raw", boxes: 1 }, { flavor: "salty-peach", boxes: 2 },
+    { flavor: "salty-watermelon", boxes: 2 }, { flavor: "salty-lemon", boxes: 2 }], { oneBoxCents: 2835, pack4Cents: 8505 });
+  check(plan8.lines.reduce((s, l) => s + (l.boxes ?? 0), 0) === 8 && plan8.lines.some((l) => l.sku === "SC30" || l.sku.endsWith("C")),
+    `8 cajas con los 5 sabores se escriben (${plan8.lines.map((l) => `${l.sku}×${l.quantity}`).join(" ")})`);
+  // Un pedido web: el pack de compra única 2L1W1C (68895515050374) y una SC30 de suscripción.
+  const pedido = compositionFromOrderLines([
+    { variant_id: 68895515050374, quantity: 1 },
+    { variant_id: 68894386127238, quantity: 1 },
+  ]);
+  check(pedido.find((c) => c.flavor === C)?.boxes === 2 && pedido.length === 3,
+    `pedido 2L1W1C + SC30 → 2 Chocolate, 3 sabores (${JSON.stringify(pedido)})`);
+  check(boxCountFromOrderLines([{ title: "pack", quantity: 1, variant_id: 68895515050374 }]) === 4,
+    "un pack de compra única con Chocolate cuenta 4 cajas, no 1 de Lemon");
 }
 
 console.log(fails === 0 ? "\nTodos OK" : `\n${fails} FALLOS`);

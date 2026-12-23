@@ -5,7 +5,7 @@ import { flavorVisual, unknownFlavorName } from "@/lib/flavor-visuals";
 import { formatEuro } from "@/lib/format-price";
 import { frequencyBetweenLabel, frequencyParts } from "@/lib/frequency-label";
 import { T, useLang, useLangValue } from "@/lib/i18n";
-import { shortLabel } from "@/lib/mix";
+import { rangePrefix, shortLabel } from "@/lib/mix";
 import { FLAVORS, type FlavorKey } from "@/lib/seal-plans";
 import type { Frequency } from "@/lib/types";
 
@@ -76,12 +76,21 @@ export function NextBoxHero({
   // viejos), se pinta un único panel con la etiqueta de siempre.
   const items =
     composition && composition.length > 0
-      ? composition.slice(0, 4).map((c) => ({
+      ? // Hasta 5 sabores desde Chocolate (2026-12-23); antes se cortaba en 4.
+        composition.slice(0, 5).map((c) => ({
           key: c.flavor,
           boxes: c.boxes,
           name: isFlavorKey(c.flavor) ? shortLabel(c.flavor) : unknownFlavorName(c.flavor),
+          prefix: rangePrefix(c.flavor),
         }))
-      : [{ key: "", boxes: totalBoxes, name: flavor.replace(/^Salty\s+/i, "") }];
+      : [
+          {
+            key: "",
+            boxes: totalBoxes,
+            name: flavor.replace(/^Salty\s+/i, ""),
+            prefix: /^Salty\s/i.test(flavor) ? "Salty" : "",
+          },
+        ];
 
   const freq = frequencyParts(frequency);
   const price = chargeTotalCents && chargeTotalCents > 0 ? formatEuro(chargeTotalCents, lang) : null;
@@ -209,12 +218,15 @@ interface ShelfItem {
   key: string;
   boxes: number;
   name: string;
+  /** «Salty», o vacío si el nombre no lo lleva (Chocolate). Ver `rangePrefix`. */
+  prefix: string;
 }
 
 /**
  * Los paneles, en dos versiones: la de móvil (`lg:hidden`) y la de escritorio,
  * que ocupa una columna fija de 514 px a la derecha del hero. Cada una reparte
- * los sabores según cuántos haya (1, 2, 3 o 4).
+ * los sabores según cuántos haya (1, 2, 3, 4 o 5: con 5, como con 4, en dos
+ * columnas y la quinta sola en la última fila).
  */
 function FlavorShelf({ items }: { items: ShelfItem[] }) {
   const n = items.length;
@@ -290,7 +302,7 @@ function Panel({
   const boxH = Math.round(box * BOX_RATIO);
   const side = caption === "side";
   const shadowW = Math.round(box * 0.86);
-  const label = `${item.boxes}× Salty ${item.name}`;
+  const label = `${item.boxes}× ${item.prefix ? `${item.prefix} ` : ""}${item.name}`;
   return (
     <figure
       className="lp2-grain relative m-0 overflow-hidden"
@@ -335,8 +347,12 @@ function Panel({
         <figcaption aria-hidden className="absolute top-1/2 right-3 left-[152px] -translate-y-1/2 text-[#2F343D]">
           <span className="block font-display text-[28px] font-semibold leading-none">{item.boxes}×</span>
           <span className="mt-1.5 block text-[9.5px] font-bold uppercase leading-[1.3] tracking-[0.14em]">
-            Salty
-            <br />
+            {item.prefix && (
+              <>
+                {item.prefix}
+                <br />
+              </>
+            )}
             {item.name}
           </span>
         </figcaption>
@@ -351,8 +367,12 @@ function Panel({
           <span
             className={`font-bold uppercase leading-[1.25] tracking-[0.14em] ${small ? "text-[9px]" : "text-[10px]"}`}
           >
-            Salty
-            <br />
+            {item.prefix && (
+              <>
+                {item.prefix}
+                <br />
+              </>
+            )}
             {item.name}
           </span>
         </figcaption>

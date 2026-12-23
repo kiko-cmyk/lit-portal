@@ -307,6 +307,21 @@ console.log("\n── Raw: se lee ya, se ofrece desde las 17:00 ──\n");
   );
 }
 
+console.log("\n── Chocolate (23-dic-2026): se lee y se ofrece ya ──\n");
+{
+  const C: FlavorKey = "salty-chocolate";
+  const SC30 = sub({ ...FX.P30_SOLA, id: 3, items: FX.P30_SOLA.items.map((it) => ({ ...it, variant_id: "68894386127238", product_id: "16827769454982", title: "LIT Daily Hydration: Chocolate - 30", variant_sku: "SC30" })) });
+  const PACK_C = sub({ ...FX.PACK4_2L1W1P, id: 4, items: FX.PACK4_2L1W1P.items.map((it) => ({ ...it, variant_id: "68895513805190", variant_sku: "PACK4-2L1W1C" })) });
+  const showC = (c: FlavorComposition[]) => c.map((x) => `${x.boxes}${x.flavor === C ? "C" : x.flavor.split("-")[1][0].toUpperCase()}`).join("+");
+  check("una SC30 se lee como 1 Chocolate (no como 1 Lemon)", showC(getComposition(SC30)) === "1C", showC(getComposition(SC30)));
+  check("el pack regalo 2L1W1C se lee como sus 3 sabores", showC(getComposition(PACK_C)) === "2L+1W+1C", showC(getComposition(PACK_C)));
+  const mapped = mapToSubscription(SC30, "1");
+  check("la pantalla de una sub de Chocolate dice «Chocolate», sin «Salty»", mapped.flavor === "Chocolate" && mapped.flavorSummary === "Chocolate", mapped.flavorSummary);
+  check("el bot lo ofrece hoy", flavorOptions().some((o) => o.flavor === C && o.label === "Chocolate"));
+  const r = resolveFlavorTarget(getComposition(sub(FX.SL30_SOLA)), { flavor: C });
+  check("limón → Chocolate, 1C como `flavor`", showC(r.target) === "1C" && r.changed && "flavor" in r.intent, showC(r.target));
+}
+
 console.log("\n── guardas de código de la ruta ──\n");
 {
   const route = readFileSync("src/app/api/internal/subscription/flavor/route.ts", "utf8");

@@ -7,16 +7,17 @@
  * Salty Lemon", que es exactamente el bug que el registro arregla.
  *
  * Comprueba:
- *   1. Las 35 variantes del pack de SUSCRIPCIÓN existen, con el SKU del registro,
+ *   1. Las 70 variantes del pack de SUSCRIPCIÓN existen, con el SKU del registro,
  *      todas al mismo precio (85,05 hasta el 6-oct-2026; 113,40 de compra única
  *      desde que el -25% vive en los planes) y `requiresSellingPlan: true`.
  *   2. El producto está en los 8 selling plans canónicos de Seal (una línea
  *      añadida a un producto fuera del plan aterriza como one-time y desaparece
  *      tras el primer envío).
- *   3. Las 35 variantes del pack de COMPRA ÚNICA existen, cada una con su id del
+ *   3. Las 70 variantes del pack de COMPRA ÚNICA existen, cada una con su id del
  *      registro y el SKU de su gemela de suscripción (las 20 de Raw, 2026-10-29, se
- *      copiaron de la respuesta de su creación: un dígito mal se leería como 1 caja
- *      de Lemon en los emails y los Drops de un pedido web).
+ *      copiaron de la respuesta de su creación, y las 35 de Chocolate, 2026-12-23, de
+ *      Admin GraphQL: un dígito mal se leería como 1 caja de Lemon en los emails y los
+ *      Drops de un pedido web).
  *   4. La variante de 1 caja de cada sabor comparte precio (la escalera 1-3 = n×caja).
  *      Raw incluido: el Admin API lee también los productos en borrador.
  *   5. La escalera de SUSCRIPCIÓN que de verdad usa el portal, por sabor: precio de
@@ -77,7 +78,7 @@ async function fetchProduct(productId: string): Promise<AdminProduct | null> {
           sellingPlanGroups(first: 20) {
             edges { node { sellingPlans(first: 20) { edges { node { id } } } } }
           }
-          variants(first: 50) { edges { node { id sku price } } }
+          variants(first: 100) { edges { node { id sku price } } }
         }
       }`,
       variables: { id: `gid://shopify/Product/${productId}` },
