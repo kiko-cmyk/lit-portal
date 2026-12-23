@@ -944,7 +944,9 @@ console.log("\n=== planPreservingCharge ===");
 // EL MISMO BARRIDO CON TODO EL REGISTRO (Salty Raw, 2026-10-29). Con 4 sabores salen
 // formas que con 3 no existian (las 4 en un pack, pack + sueltas de 4 sabores) y el
 // barrido de arriba, con sus cifras de 3 sabores, no las recorre. Las cifras son las de
-// 4 sabores: un sabor mas las cambia y obliga a mirarlas, como paso con Raw.
+// 4 sabores: un sabor mas las cambia y obliga a mirarlas, como paso con Raw. Con Chocolate
+// (2026-12-23) son 5: 461 composiciones y 371 por el reparto preservado; los invariantes
+// (cero subidas, cero lineas sobre catalogo, peor desvio 1 centimo) no se mueven.
 {
   const k = FLAVOR_KEYS.length;
   function* repartos(n: number, from: number): Generator<number[]> {
@@ -973,12 +975,12 @@ console.log("\n=== planPreservingCharge ===");
       }
     }
   }
-  eq(k, 4, "barrido del registro: 4 sabores");
-  eq(casos, 209, "barrido 4 sabores: 209 composiciones recorridas");
-  eq(aplican, 160, "barrido 4 sabores: 160 ejercitan de verdad el reparto preservado");
-  eq(subidas, 0, "barrido 4 sabores: CERO composiciones suben el precio");
-  eq(sobreCatalogo, 0, "barrido 4 sabores: CERO lineas por encima de su precio de catalogo");
-  eq(peor, -1, `barrido 4 sabores: el peor desvio es exactamente 1 centimo a favor del cliente (fue ${peor})`);
+  eq(k, 5, "barrido del registro: 5 sabores");
+  eq(casos, 461, "barrido 5 sabores: 461 composiciones recorridas");
+  eq(aplican, 371, "barrido 5 sabores: 371 ejercitan de verdad el reparto preservado");
+  eq(subidas, 0, "barrido 5 sabores: CERO composiciones suben el precio");
+  eq(sobreCatalogo, 0, "barrido 5 sabores: CERO lineas por encima de su precio de catalogo");
+  eq(peor, -1, `barrido 5 sabores: el peor desvio es exactamente 1 centimo a favor del cliente (fue ${peor})`);
 }
 
 // 7 Y 8 CAJAS (1-dic-2026): "mismas cajas = mismo precio" también con dos packs. Un cambio
@@ -1014,8 +1016,8 @@ console.log("\n=== planPreservingCharge ===");
   eq(b.totalCents, a.totalCents, "8 cajas ×2: la segunda pasada no baja el precio");
 }
 
-// BARRIDO EXHAUSTIVO DE 7 Y 8 CAJAS con los 4 sabores: las 285 composiciones (120 de 7 y
-// 165 de 8) contra importes por debajo y por encima del catálogo (170,10), pares e impares.
+// BARRIDO EXHAUSTIVO DE 7 Y 8 CAJAS con todos los sabores: con 5 (Chocolate, 2026-12-23)
+// las 825 composiciones (330 de 7 y 495 de 8; con 4 eran 285) contra importes por debajo y por encima del catálogo (170,10), pares e impares.
 // Los mismos invariantes que el barrido de 1-6: jamás por encima de lo que paga hoy, y al
 // preservar a la baja ninguna línea por encima de su catálogo. Y nunca null: un null aquí
 // sería un 409 price_preserve_unavailable para un cliente que solo cambia de sabor.
@@ -1053,8 +1055,8 @@ console.log("\n=== planPreservingCharge ===");
       }
     }
   }
-  eq(composiciones, 285, "barrido 7-8: 285 composiciones con 4 sabores");
-  eq(casos, 285 * IMPORTES.length, "barrido 7-8: cada composición contra cada importe");
+  eq(composiciones, 825, "barrido 7-8: 825 composiciones con 5 sabores");
+  eq(casos, 825 * IMPORTES.length, "barrido 7-8: cada composición contra cada importe");
   eq(aplican, casos, "barrido 7-8: TODAS preservan (ningún null, ningún 409 por cambiar de sabor)");
   eq(subidas, 0, "barrido 7-8: CERO suben el precio");
   eq(sobreCatalogo, 0, "barrido 7-8: CERO líneas por encima de su catálogo al preservar a la baja");

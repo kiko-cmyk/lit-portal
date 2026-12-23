@@ -29,7 +29,7 @@ import {
   usePageTitle,
 } from "@/lib/i18n";
 import { clearJustSkipped, readJustSkipped, writeJustSkipped } from "@/lib/just-skipped";
-import { exceedsMaxBoxes, shortLabel } from "@/lib/mix";
+import { exceedsMaxBoxes, rangePrefix, shortLabel } from "@/lib/mix";
 import { FLAVORS, type FlavorKey } from "@/lib/seal-plans";
 import Link from "next/link";
 import { orderDetailHref } from "@/lib/portal-link";
@@ -992,6 +992,9 @@ function PlanCard({
   // Con 4 sabores, en un móvil de 360 cada columna mide 62 px: la caja y el
   // nombre bajan un punto para caber (en escritorio, igual que con 3).
   const fourFlavors = (subscription.composition?.length ?? 0) >= 4;
+  // Con 5 (desde Chocolate, 2026-12-23) cada columna mide ~51 px en un móvil de 360:
+  // caja, círculo y nombre bajan otro punto para que «CHOCOLATE» o «WATERMELON» quepan.
+  const fiveFlavors = (subscription.composition?.length ?? 0) >= 5;
   // «2×» y el nombre en la MISMA línea bajo la caja (Juan 2026-10-13), donde
   // cabe: con 3 sabores desde md y con 4 desde xl (entre lg y xl la tarjeta va
   // en media columna y cada sabor mide ~90 px). En móvil no caben y van uno
@@ -1044,11 +1047,11 @@ function PlanCard({
               >
                 <span
                   aria-hidden
-                  className={`relative flex-none md:h-[68px] md:w-[80px] ${fourFlavors ? "h-[50px] w-[56px]" : "h-[58px] w-[66px]"}`}
+                  className={`relative flex-none md:h-[68px] md:w-[80px] ${fiveFlavors ? "h-[44px] w-[48px]" : fourFlavors ? "h-[50px] w-[56px]" : "h-[58px] w-[66px]"}`}
                 >
                   <span
                     className={`absolute bottom-0 left-1 rounded-full md:left-1.5 md:h-[60px] md:w-[60px] ${
-                      fourFlavors ? "h-[44px] w-[44px]" : "h-[52px] w-[52px]"
+                      fiveFlavors ? "h-[38px] w-[38px]" : fourFlavors ? "h-[44px] w-[44px]" : "h-[52px] w-[52px]"
                     }`}
                     style={{ background: v.disc }}
                   />
@@ -1057,7 +1060,7 @@ function PlanCard({
                     <img
                       src={v.box}
                       alt=""
-                      className={`absolute bottom-0.5 left-0 h-auto max-w-none md:w-[74px] ${fourFlavors ? "w-[53px]" : "w-[62px]"}`}
+                      className={`absolute bottom-0.5 left-0 h-auto max-w-none md:w-[74px] ${fiveFlavors ? "w-[46px]" : fourFlavors ? "w-[53px]" : "w-[62px]"}`}
                       style={{ filter: "drop-shadow(0 8px 8px rgba(26,28,34,0.22))" }}
                     />
                   )}
@@ -1068,10 +1071,18 @@ function PlanCard({
                   </span>
                   <span
                     className={`mt-[5px] block font-bold uppercase leading-[1.3] md:text-[10px] md:tracking-[0.14em] ${labelTop} ${
-                      fourFlavors ? "text-[9px] tracking-[0.08em]" : "text-[9.5px] tracking-[0.14em]"
+                      fiveFlavors
+                        ? "text-[8px] tracking-[0.02em]"
+                        : fourFlavors
+                          ? "text-[9px] tracking-[0.08em]"
+                          : "text-[9.5px] tracking-[0.14em]"
                     }`}
                   >
-                    Salty <br className="md:hidden" />
+                    {rangePrefix(c.flavor) && (
+                      <>
+                        {rangePrefix(c.flavor)} <br className="md:hidden" />
+                      </>
+                    )}
                     {name}
                   </span>
                 </span>

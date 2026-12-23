@@ -8,6 +8,8 @@
  * Shopify products.json 2026-07-11 (Salty Watermelon, launches 2026-07-15).
  * Salty Raw (2026-10-29): las 6 variantes de Juan y las 40 del pack de la respuesta
  * de su creación (theme-backups/20261029-pack-raw-variantes/creadas.json).
+ * Chocolate (2026-12-23, edición limitada): SC30…SC180 y las 35 mezclas de cada pack con
+ * Chocolate, leídas de la tienda por Admin GraphQL el día del alta.
  */
 
 import type { Frequency } from "./types";
@@ -29,7 +31,7 @@ export function isRegistryBoxCount(n: number): n is BoxCount {
 }
 
 /** Stable key for each LIT flavor. Threaded through the plan route + overlays. */
-export type FlavorKey = "salty-lemon" | "salty-watermelon" | "salty-peach" | "salty-raw";
+export type FlavorKey = "salty-lemon" | "salty-watermelon" | "salty-peach" | "salty-raw" | "salty-chocolate";
 
 export interface FlavorDef {
   key: FlavorKey;
@@ -150,6 +152,28 @@ export const FLAVORS: Record<FlavorKey, FlavorDef> = {
       4: "65046837395805",  // R120 (escalera vieja, solo lectura)
       5: "65046837428573",  // R150 (escalera vieja, solo lectura)
       6: "65046837461341",  // R180 (escalera vieja, solo lectura)
+    },
+  },
+  // Chocolate (2026-12-23), edición limitada. Juan: se llama «Chocolate», SIN «Salty»
+  // (la clave sigue el patrón salty-* solo por coherencia interna; nunca se enseña). Mismo
+  // modelo de precio que Raw: variante a precio de compra única (SC30 37,80) y el -25% en
+  // los 8 planes de Seal (el producto está en las 8 reglas desde el 18-dic-2026). El de
+  // compra única (16828121579910, SC30) no entra, igual que los de los otros sabores.
+  // Se ofrece desde ya (producto ACTIVO desde el 23-dic). Cuando se acabe la edición
+  // limitada habrá que dejar de ofrecerlo: hoy la única puerta es la de entrada
+  // (`offerableFrom`, ver isFlavorOfferable), no hay fecha de salida.
+  "salty-chocolate": {
+    key: "salty-chocolate",
+    label: "Chocolate",
+    productId: "16827769454982",
+    skuPrefix: "SC",
+    variantByBoxCount: {
+      1: "68894386127238",  // SC30  1 caja (37,80 compra única; el plan pone el -25%)
+      2: "68894386160006",  // SC60  (escalera vieja, solo lectura)
+      3: "68894386192774",  // SC90  (escalera vieja, solo lectura)
+      4: "68894386225542",  // SC120 (escalera vieja, solo lectura)
+      5: "68894386258310",  // SC150 (escalera vieja, solo lectura)
+      6: "68894386291078",  // SC180 (escalera vieja, solo lectura)
     },
   },
 };
@@ -293,6 +317,45 @@ export const PACK4_VARIANTS: Pack4VariantDef[] = [
   { variantId: "67811579265414", sku: "PACK4-2P2R",   composition: [{ flavor: "salty-peach", boxes: 2 }, { flavor: "salty-raw", boxes: 2 }] },
   { variantId: "67811579298182", sku: "PACK4-1P3R",   composition: [{ flavor: "salty-raw", boxes: 3 }, { flavor: "salty-peach", boxes: 1 }] },
   { variantId: "67811579330950", sku: "PACK4-4R",     composition: [{ flavor: "salty-raw", boxes: 4 }] },
+  // Chocolate (2026-12-23). Con 5 sabores las mezclas pasan de 35 a 70; estas 35 son las
+  // que llevan Chocolate, creadas en Shopify el 18-dic-2026 y leídas por Admin GraphQL el
+  // 23-dic. Heredan los 8 planes de Seal del producto del pack. SKU con C al final
+  // (PACK4-2L1W1C): en la web el pack regalo es 3 elegidas + 1 de Chocolate de regalo.
+  { variantId: "68895513772422", sku: "PACK4-3L1C",   composition: [{ flavor: "salty-lemon", boxes: 3 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895513805190", sku: "PACK4-2L1W1C", composition: [{ flavor: "salty-lemon", boxes: 2 }, { flavor: "salty-watermelon", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895513837958", sku: "PACK4-2L1P1C", composition: [{ flavor: "salty-lemon", boxes: 2 }, { flavor: "salty-peach", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895513870726", sku: "PACK4-2L1R1C", composition: [{ flavor: "salty-lemon", boxes: 2 }, { flavor: "salty-raw", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895513903494", sku: "PACK4-2L2C",   composition: [{ flavor: "salty-lemon", boxes: 2 }, { flavor: "salty-chocolate", boxes: 2 }] },
+  { variantId: "68895513936262", sku: "PACK4-1L2W1C", composition: [{ flavor: "salty-watermelon", boxes: 2 }, { flavor: "salty-lemon", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895513969030", sku: "PACK4-1L1W1P1C", composition: [{ flavor: "salty-lemon", boxes: 1 }, { flavor: "salty-watermelon", boxes: 1 }, { flavor: "salty-peach", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514001798", sku: "PACK4-1L1W1R1C", composition: [{ flavor: "salty-lemon", boxes: 1 }, { flavor: "salty-watermelon", boxes: 1 }, { flavor: "salty-raw", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514034566", sku: "PACK4-1L1W2C", composition: [{ flavor: "salty-chocolate", boxes: 2 }, { flavor: "salty-lemon", boxes: 1 }, { flavor: "salty-watermelon", boxes: 1 }] },
+  { variantId: "68895514067334", sku: "PACK4-1L2P1C", composition: [{ flavor: "salty-peach", boxes: 2 }, { flavor: "salty-lemon", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514100102", sku: "PACK4-1L1P1R1C", composition: [{ flavor: "salty-lemon", boxes: 1 }, { flavor: "salty-peach", boxes: 1 }, { flavor: "salty-raw", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514132870", sku: "PACK4-1L1P2C", composition: [{ flavor: "salty-chocolate", boxes: 2 }, { flavor: "salty-lemon", boxes: 1 }, { flavor: "salty-peach", boxes: 1 }] },
+  { variantId: "68895514165638", sku: "PACK4-1L2R1C", composition: [{ flavor: "salty-raw", boxes: 2 }, { flavor: "salty-lemon", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514198406", sku: "PACK4-1L1R2C", composition: [{ flavor: "salty-chocolate", boxes: 2 }, { flavor: "salty-lemon", boxes: 1 }, { flavor: "salty-raw", boxes: 1 }] },
+  { variantId: "68895514231174", sku: "PACK4-1L3C",   composition: [{ flavor: "salty-chocolate", boxes: 3 }, { flavor: "salty-lemon", boxes: 1 }] },
+  { variantId: "68895514263942", sku: "PACK4-3W1C",   composition: [{ flavor: "salty-watermelon", boxes: 3 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514296710", sku: "PACK4-2W1P1C", composition: [{ flavor: "salty-watermelon", boxes: 2 }, { flavor: "salty-peach", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514329478", sku: "PACK4-2W1R1C", composition: [{ flavor: "salty-watermelon", boxes: 2 }, { flavor: "salty-raw", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514362246", sku: "PACK4-2W2C",   composition: [{ flavor: "salty-watermelon", boxes: 2 }, { flavor: "salty-chocolate", boxes: 2 }] },
+  { variantId: "68895514395014", sku: "PACK4-1W2P1C", composition: [{ flavor: "salty-peach", boxes: 2 }, { flavor: "salty-watermelon", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514427782", sku: "PACK4-1W1P1R1C", composition: [{ flavor: "salty-watermelon", boxes: 1 }, { flavor: "salty-peach", boxes: 1 }, { flavor: "salty-raw", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514460550", sku: "PACK4-1W1P2C", composition: [{ flavor: "salty-chocolate", boxes: 2 }, { flavor: "salty-watermelon", boxes: 1 }, { flavor: "salty-peach", boxes: 1 }] },
+  { variantId: "68895514493318", sku: "PACK4-1W2R1C", composition: [{ flavor: "salty-raw", boxes: 2 }, { flavor: "salty-watermelon", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514526086", sku: "PACK4-1W1R2C", composition: [{ flavor: "salty-chocolate", boxes: 2 }, { flavor: "salty-watermelon", boxes: 1 }, { flavor: "salty-raw", boxes: 1 }] },
+  { variantId: "68895514558854", sku: "PACK4-1W3C",   composition: [{ flavor: "salty-chocolate", boxes: 3 }, { flavor: "salty-watermelon", boxes: 1 }] },
+  { variantId: "68895514591622", sku: "PACK4-3P1C",   composition: [{ flavor: "salty-peach", boxes: 3 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514624390", sku: "PACK4-2P1R1C", composition: [{ flavor: "salty-peach", boxes: 2 }, { flavor: "salty-raw", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514657158", sku: "PACK4-2P2C",   composition: [{ flavor: "salty-peach", boxes: 2 }, { flavor: "salty-chocolate", boxes: 2 }] },
+  { variantId: "68895514689926", sku: "PACK4-1P2R1C", composition: [{ flavor: "salty-raw", boxes: 2 }, { flavor: "salty-peach", boxes: 1 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514722694", sku: "PACK4-1P1R2C", composition: [{ flavor: "salty-chocolate", boxes: 2 }, { flavor: "salty-peach", boxes: 1 }, { flavor: "salty-raw", boxes: 1 }] },
+  { variantId: "68895514755462", sku: "PACK4-1P3C",   composition: [{ flavor: "salty-chocolate", boxes: 3 }, { flavor: "salty-peach", boxes: 1 }] },
+  { variantId: "68895514788230", sku: "PACK4-3R1C",   composition: [{ flavor: "salty-raw", boxes: 3 }, { flavor: "salty-chocolate", boxes: 1 }] },
+  { variantId: "68895514820998", sku: "PACK4-2R2C",   composition: [{ flavor: "salty-raw", boxes: 2 }, { flavor: "salty-chocolate", boxes: 2 }] },
+  { variantId: "68895514853766", sku: "PACK4-1R3C",   composition: [{ flavor: "salty-chocolate", boxes: 3 }, { flavor: "salty-raw", boxes: 1 }] },
+  { variantId: "68895514886534", sku: "PACK4-4C",     composition: [{ flavor: "salty-chocolate", boxes: 4 }] },
 ];
 
 /** Variantes del pack de compra única — mismas mezclas y SKUs, solo lectura.
@@ -337,6 +400,42 @@ export const PACK4_OT_VARIANTS: Pack4VariantDef[] = [
   { variantId: "67811579953542", sku: "PACK4-2P2R",   composition: PACK4_VARIANTS[32].composition },
   { variantId: "67811579986310", sku: "PACK4-1P3R",   composition: PACK4_VARIANTS[33].composition },
   { variantId: "67811580019078", sku: "PACK4-4R",     composition: PACK4_VARIANTS[34].composition },
+  // Gemelas de compra única de las 35 mezclas con Chocolate, en el mismo orden.
+  { variantId: "68895515017606", sku: "PACK4-3L1C",   composition: PACK4_VARIANTS[35].composition },
+  { variantId: "68895515050374", sku: "PACK4-2L1W1C", composition: PACK4_VARIANTS[36].composition },
+  { variantId: "68895515083142", sku: "PACK4-2L1P1C", composition: PACK4_VARIANTS[37].composition },
+  { variantId: "68895515115910", sku: "PACK4-2L1R1C", composition: PACK4_VARIANTS[38].composition },
+  { variantId: "68895515148678", sku: "PACK4-2L2C",   composition: PACK4_VARIANTS[39].composition },
+  { variantId: "68895515181446", sku: "PACK4-1L2W1C", composition: PACK4_VARIANTS[40].composition },
+  { variantId: "68895515214214", sku: "PACK4-1L1W1P1C", composition: PACK4_VARIANTS[41].composition },
+  { variantId: "68895515246982", sku: "PACK4-1L1W1R1C", composition: PACK4_VARIANTS[42].composition },
+  { variantId: "68895515279750", sku: "PACK4-1L1W2C", composition: PACK4_VARIANTS[43].composition },
+  { variantId: "68895515312518", sku: "PACK4-1L2P1C", composition: PACK4_VARIANTS[44].composition },
+  { variantId: "68895515345286", sku: "PACK4-1L1P1R1C", composition: PACK4_VARIANTS[45].composition },
+  { variantId: "68895515378054", sku: "PACK4-1L1P2C", composition: PACK4_VARIANTS[46].composition },
+  { variantId: "68895515410822", sku: "PACK4-1L2R1C", composition: PACK4_VARIANTS[47].composition },
+  { variantId: "68895515443590", sku: "PACK4-1L1R2C", composition: PACK4_VARIANTS[48].composition },
+  { variantId: "68895515476358", sku: "PACK4-1L3C",   composition: PACK4_VARIANTS[49].composition },
+  { variantId: "68895515509126", sku: "PACK4-3W1C",   composition: PACK4_VARIANTS[50].composition },
+  { variantId: "68895515541894", sku: "PACK4-2W1P1C", composition: PACK4_VARIANTS[51].composition },
+  { variantId: "68895515574662", sku: "PACK4-2W1R1C", composition: PACK4_VARIANTS[52].composition },
+  { variantId: "68895515607430", sku: "PACK4-2W2C",   composition: PACK4_VARIANTS[53].composition },
+  { variantId: "68895515640198", sku: "PACK4-1W2P1C", composition: PACK4_VARIANTS[54].composition },
+  { variantId: "68895515672966", sku: "PACK4-1W1P1R1C", composition: PACK4_VARIANTS[55].composition },
+  { variantId: "68895515705734", sku: "PACK4-1W1P2C", composition: PACK4_VARIANTS[56].composition },
+  { variantId: "68895515738502", sku: "PACK4-1W2R1C", composition: PACK4_VARIANTS[57].composition },
+  { variantId: "68895515771270", sku: "PACK4-1W1R2C", composition: PACK4_VARIANTS[58].composition },
+  { variantId: "68895515804038", sku: "PACK4-1W3C",   composition: PACK4_VARIANTS[59].composition },
+  { variantId: "68895515836806", sku: "PACK4-3P1C",   composition: PACK4_VARIANTS[60].composition },
+  { variantId: "68895515869574", sku: "PACK4-2P1R1C", composition: PACK4_VARIANTS[61].composition },
+  { variantId: "68895515902342", sku: "PACK4-2P2C",   composition: PACK4_VARIANTS[62].composition },
+  { variantId: "68895515935110", sku: "PACK4-1P2R1C", composition: PACK4_VARIANTS[63].composition },
+  { variantId: "68895515967878", sku: "PACK4-1P1R2C", composition: PACK4_VARIANTS[64].composition },
+  { variantId: "68895516000646", sku: "PACK4-1P3C",   composition: PACK4_VARIANTS[65].composition },
+  { variantId: "68895516033414", sku: "PACK4-3R1C",   composition: PACK4_VARIANTS[66].composition },
+  { variantId: "68895516066182", sku: "PACK4-2R2C",   composition: PACK4_VARIANTS[67].composition },
+  { variantId: "68895516098950", sku: "PACK4-1R3C",   composition: PACK4_VARIANTS[68].composition },
+  { variantId: "68895516131718", sku: "PACK4-4C",     composition: PACK4_VARIANTS[69].composition },
 ];
 
 /**

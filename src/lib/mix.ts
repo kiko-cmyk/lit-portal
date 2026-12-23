@@ -314,6 +314,19 @@ export function shortLabel(flavor: FlavorKey): string {
   return FLAVORS[flavor].label.replace(/^Salty\s+/i, "");
 }
 
+/**
+ * El «Salty» que algunas tarjetas pintan en una línea aparte, encima de `shortLabel`
+ * («SALTY / LEMON»). Vacío para un sabor cuyo nombre no lo lleva: Chocolate
+ * (2026-12-23, Juan: «sin Salty»). Un sabor que el portal aún no conoce lo lleva si su
+ * clave empieza por «salty-», que es lo que pintaban esas tarjetas hasta ahora.
+ */
+export function rangePrefix(flavor: string): string {
+  const label = Object.prototype.hasOwnProperty.call(FLAVORS, flavor)
+    ? FLAVORS[flavor as FlavorKey].label
+    : flavor.replace(/-/g, " ");
+  return /^salty\s/i.test(label) ? "Salty" : "";
+}
+
 // ─── precio ───────────────────────────────────────────────────────────────────
 
 /**

@@ -1,3 +1,4 @@
+import chocolateBox from "@/assets/cajas/chocolate.webp";
 import lemonBox from "@/assets/cajas/lemon.webp";
 import peachBox from "@/assets/cajas/peach.webp";
 import rawBox from "@/assets/cajas/raw.webp";
@@ -19,6 +20,10 @@ import type { FlavorKey } from "@/lib/seal-plans";
  * la caja de Lemon recoloreada al azul de Raw con «SALTY RAW» en el lateral, no una
  * foto propia. A los tamaños del portal (hasta 176 px) no se nota; cuando haya foto
  * de la caja de verdad, se cambia el fichero con el mismo recorte (480 px de ancho).
+ *
+ * Chocolate (2026-12-23) sale de `lit-caja-logo-chocolate-560.webp` del tema: la foto
+ * real de la caja, por la cara del logo (las otras enseñan la del lateral), recortada
+ * al contenido y a 480 px como las demás.
  *
  * Colores: `panel` es el degradado de «Tres sabores» suavizado, para que la caja,
  * que ya lleva el color fuerte en el lateral, se recorte contra él. `disc` es el
@@ -52,6 +57,13 @@ export const FLAVOR_VISUALS: Record<FlavorKey, FlavorVisual> = {
     box: rawBox.src,
     panel: "radial-gradient(110% 90% at 70% 22%, #F0F5FB 0%, #CFDFF1 45%, #A9C5E5 100%)",
     disc: "#C7DAEF",
+  },
+  // El marrón de la caja de Chocolate (lateral ~#8B5A3C; la tienda usa #5f3522 de fondo),
+  // suavizado a un tostado claro: la cara de la caja es crema y tiene que recortarse.
+  "salty-chocolate": {
+    box: chocolateBox.src,
+    panel: "radial-gradient(110% 90% at 70% 22%, #F7EFE8 0%, #E5CEBC 45%, #CBA68B 100%)",
+    disc: "#DDC3AE",
   },
 };
 
