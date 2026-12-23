@@ -29,7 +29,7 @@ import {
   usePageTitle,
 } from "@/lib/i18n";
 import { clearJustSkipped, readJustSkipped, writeJustSkipped } from "@/lib/just-skipped";
-import { exceedsMaxBoxes, rangePrefix, shortLabel } from "@/lib/mix";
+import { exceedsMaxBoxes, shortLabel, withoutRange } from "@/lib/mix";
 import { FLAVORS, type FlavorKey } from "@/lib/seal-plans";
 import Link from "next/link";
 import { orderDetailHref } from "@/lib/portal-link";
@@ -1078,11 +1078,6 @@ function PlanCard({
                           : "text-[9.5px] tracking-[0.14em]"
                     }`}
                   >
-                    {rangePrefix(c.flavor) && (
-                      <>
-                        {rangePrefix(c.flavor)} <br className="md:hidden" />
-                      </>
-                    )}
                     {name}
                   </span>
                 </span>
@@ -1092,7 +1087,7 @@ function PlanCard({
         </div>
       ) : (
         <p className="mt-[18px] border-y border-[#2F343D]/12 py-3.5 text-[14px] md:mt-[22px]">
-          {subscription.flavorSummary || subscription.flavor}
+          {withoutRange(subscription.flavorSummary || subscription.flavor)}
         </p>
       )}
 

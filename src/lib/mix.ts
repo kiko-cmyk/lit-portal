@@ -315,16 +315,22 @@ export function shortLabel(flavor: FlavorKey): string {
 }
 
 /**
- * El «Salty» que algunas tarjetas pintan en una línea aparte, encima de `shortLabel`
- * («SALTY / LEMON»). Vacío para un sabor cuyo nombre no lo lleva: Chocolate
- * (2026-12-23, Juan: «sin Salty»). Un sabor que el portal aún no conoce lo lleva si su
- * clave empieza por «salty-», que es lo que pintaban esas tarjetas hasta ahora.
+ * Lo que el portal PINTA (Juan, 2026-12-23: «quita los SALTY»): «Lemon», «Watermelon»,
+ * «Chocolate»; con mezcla, lo mismo que `compositionLabel` («2× Lemon · 1× Watermelon»).
+ * `compositionLabel` y `FLAVORS[k].label` siguen diciendo «Salty Lemon» porque son DATO:
+ * se escriben en `subscriptions.flavor`, los leen los segmentos de Klaviyo y el email de
+ * confirmación, y el bot de WhatsApp los recibe de la ruta interna. Solo cambia la vista.
  */
-export function rangePrefix(flavor: string): string {
-  const label = Object.prototype.hasOwnProperty.call(FLAVORS, flavor)
-    ? FLAVORS[flavor as FlavorKey].label
-    : flavor.replace(/-/g, " ");
-  return /^salty\s/i.test(label) ? "Salty" : "";
+export function compositionName(mix: FlavorComposition[], sep = " · "): string {
+  if (!mix.length) return shortLabel(FLAVOR_KEYS[0]);
+  if (mix.length === 1) return shortLabel(mix[0].flavor);
+  return compositionLabel(mix, sep);
+}
+
+/** Quita «Salty » de un texto de sabor que llega hecho del servidor (`flavorSummary`,
+ *  `flavor`, también los viejos «2× Salty Lemon + 1× Salty Watermelon»), para pintarlo. */
+export function withoutRange(text: string): string {
+  return text.replace(/\bSalty\s+/gi, "");
 }
 
 // ─── precio ───────────────────────────────────────────────────────────────────

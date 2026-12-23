@@ -165,11 +165,11 @@ export function BrandBand({ compact = false }: { compact?: boolean }) {
       >
         {copies.map((i) => (
           <span key={i} className="flex items-center">
-            <span>Salty Lemon</span>
+            <span>Lemon</span>
             {dot}
-            <span>Salty Watermelon</span>
+            <span>Watermelon</span>
             {dot}
-            <span>Salty Peach</span>
+            <span>Peach</span>
             {dot}
           </span>
         ))}

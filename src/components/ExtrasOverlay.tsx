@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api-client";
 import { T, useLang } from "@/lib/i18n";
+import { withoutRange } from "@/lib/mix";
 
 interface ExtraItem {
   variantId: string;
@@ -153,13 +154,13 @@ export function ExtrasOverlay({ onClose }: { onClose: () => void }) {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={item.image}
-                    alt={item.title}
+                    alt={withoutRange(item.title)}
                     className="h-16 w-16 rounded-sm object-cover"
                   />
                 )}
                 <div className="flex-1">
                   <div className="text-xs font-bold uppercase tracking-[0.1em]">
-                    {item.title}
+                    {withoutRange(item.title)}
                   </div>
                   <div className="mt-0.5 text-[11px] opacity-60">
                     €{parseFloat(item.price).toFixed(2)}

@@ -190,9 +190,11 @@ export const PROFILE_QUESTIONS: ProfileQuestion[] = [
     options: [
       // Nombres de marca: NO se traducen (misma decisión que `FLAVORS` en
       // seal-plans.ts, Juan 2026-07-11). Salty Peach existe desde el 2026-09-02.
-      o("salty-lemon", "Salty Lemon", "Salty Lemon"),
-      o("salty-watermelon", "Salty Watermelon", "Salty Watermelon"),
-      o("salty-peach", "Salty Peach", "Salty Peach"),
+      // Sin «Salty» desde el 2026-12-23 (Juan): solo cambia lo que se ve; el valor
+      // (`salty-lemon`…) es lo que va a Klaviyo y no se toca.
+      o("salty-lemon", "Lemon", "Lemon"),
+      o("salty-watermelon", "Watermelon", "Watermelon"),
+      o("salty-peach", "Peach", "Peach"),
       o("todos", "I like all three", "Me gustan los tres"),
       // Bandera de churn que hoy solo se puede expresar cancelando, o sea tarde.
       o("ninguno", "None of them convince me", "Ninguno me convence"),

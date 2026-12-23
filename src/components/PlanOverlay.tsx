@@ -6,7 +6,7 @@ import { Lp2Sheet, SheetDoneMark, SheetTitle } from "@/components/Lp2Sheet";
 import { formatEuro } from "@/lib/format-price";
 import { frequencyLabel } from "@/lib/frequency-label";
 import { T, useLang, useLangValue } from "@/lib/i18n";
-import { compositionLabel, exceedsMaxBoxes, MAX_BOXES, planBoxFields, resplitOnBoxChange } from "@/lib/mix";
+import { compositionName, exceedsMaxBoxes, MAX_BOXES, planBoxFields, resplitOnBoxChange } from "@/lib/mix";
 import { BOX_OPTIONS, FREQUENCIES } from "@/lib/plan-options";
 import { DEFAULT_FLAVOR, flavorKeyForVariant, PACK4_BOXES } from "@/lib/seal-plans";
 import type { Frequency, PricingResponse, Subscription } from "@/lib/types";
@@ -509,13 +509,13 @@ export function PlanOverlay({
                   <T en="Your mix" es="Tu mezcla" />
                 </span>
                 <div className="lp2-figure text-[20px] leading-tight">
-                  {compositionLabel(projectedMix)}
+                  {compositionName(projectedMix)}
                 </div>
                 <p className="mt-2 mb-0 text-[12px] leading-[1.45] text-[#5E6168]">
                   {mixCollapses ? (
                     <T
-                      en={`With ${shownBoxes} box${shownBoxes > 1 ? "es" : ""} we'll keep ${compositionLabel(projectedMix)}.`}
-                      es={`Con ${shownBoxes} caja${shownBoxes > 1 ? "s" : ""} mantendremos ${compositionLabel(projectedMix)}.`}
+                      en={`With ${shownBoxes} box${shownBoxes > 1 ? "es" : ""} we'll keep ${compositionName(projectedMix)}.`}
+                      es={`Con ${shownBoxes} caja${shownBoxes > 1 ? "s" : ""} mantendremos ${compositionName(projectedMix)}.`}
                     />
                   ) : (
                     <T

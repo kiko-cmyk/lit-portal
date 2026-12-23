@@ -8,6 +8,7 @@ import { LoginScreen } from "@/components/LoginScreen";
 import { SwitchAccountLink } from "@/components/SwitchAccount";
 import { api, ApiClientError } from "@/lib/api-client";
 import { T, useLang, useLangValue, usePageTitle } from "@/lib/i18n";
+import { withoutRange } from "@/lib/mix";
 import { portalHref } from "@/lib/portal-link";
 import type { CustomerProfile, OrderDetail } from "@/lib/types";
 
@@ -247,7 +248,7 @@ export default function OrderDetailPage({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={it.imageUrl}
-                    alt={it.title}
+                    alt={withoutRange(it.title)}
                     className="h-14 w-14 flex-shrink-0 rounded-sm object-cover"
                   />
                 ) : (
@@ -255,7 +256,7 @@ export default function OrderDetailPage({
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="text-[12px] font-bold text-[color:var(--color-lit-grey)]">
-                    {it.title}
+                    {withoutRange(it.title)}
                   </div>
                   {it.variantTitle && (
                     <div className="text-[11px] text-[color:var(--color-warm-gray)]">
