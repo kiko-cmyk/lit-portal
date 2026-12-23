@@ -5,7 +5,7 @@ import { flavorVisual, unknownFlavorName } from "@/lib/flavor-visuals";
 import { formatEuro } from "@/lib/format-price";
 import { frequencyBetweenLabel, frequencyParts } from "@/lib/frequency-label";
 import { T, useLang, useLangValue } from "@/lib/i18n";
-import { rangePrefix, shortLabel } from "@/lib/mix";
+import { shortLabel } from "@/lib/mix";
 import { FLAVORS, type FlavorKey } from "@/lib/seal-plans";
 import type { Frequency } from "@/lib/types";
 
@@ -81,14 +81,12 @@ export function NextBoxHero({
           key: c.flavor,
           boxes: c.boxes,
           name: isFlavorKey(c.flavor) ? shortLabel(c.flavor) : unknownFlavorName(c.flavor),
-          prefix: rangePrefix(c.flavor),
         }))
       : [
           {
             key: "",
             boxes: totalBoxes,
             name: flavor.replace(/^Salty\s+/i, ""),
-            prefix: /^Salty\s/i.test(flavor) ? "Salty" : "",
           },
         ];
 
@@ -217,9 +215,8 @@ export function NextBoxHero({
 interface ShelfItem {
   key: string;
   boxes: number;
+  /** Sin «Salty» (Juan, 2026-12-23): «Lemon», «Chocolate». */
   name: string;
-  /** «Salty», o vacío si el nombre no lo lleva (Chocolate). Ver `rangePrefix`. */
-  prefix: string;
 }
 
 /**
@@ -302,7 +299,7 @@ function Panel({
   const boxH = Math.round(box * BOX_RATIO);
   const side = caption === "side";
   const shadowW = Math.round(box * 0.86);
-  const label = `${item.boxes}× ${item.prefix ? `${item.prefix} ` : ""}${item.name}`;
+  const label = `${item.boxes}× ${item.name}`;
   return (
     <figure
       className="lp2-grain relative m-0 overflow-hidden"
@@ -347,12 +344,6 @@ function Panel({
         <figcaption aria-hidden className="absolute top-1/2 right-3 left-[152px] -translate-y-1/2 text-[#2F343D]">
           <span className="block font-display text-[28px] font-semibold leading-none">{item.boxes}×</span>
           <span className="mt-1.5 block text-[9.5px] font-bold uppercase leading-[1.3] tracking-[0.14em]">
-            {item.prefix && (
-              <>
-                {item.prefix}
-                <br />
-              </>
-            )}
             {item.name}
           </span>
         </figcaption>
@@ -367,12 +358,6 @@ function Panel({
           <span
             className={`font-bold uppercase leading-[1.25] tracking-[0.14em] ${small ? "text-[9px]" : "text-[10px]"}`}
           >
-            {item.prefix && (
-              <>
-                {item.prefix}
-                <br />
-              </>
-            )}
             {item.name}
           </span>
         </figcaption>

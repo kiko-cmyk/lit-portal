@@ -6,7 +6,7 @@ import { SheetArrow } from "@/components/Lp2Sheet";
 import { FlavorThumb } from "@/components/MixBuilder";
 import { frequencyLabel } from "@/lib/frequency-label";
 import { T, useLang, useLangValue } from "@/lib/i18n";
-import { compositionLabel } from "@/lib/mix";
+import { compositionName, withoutRange } from "@/lib/mix";
 import { FLAVORS } from "@/lib/seal-plans";
 import type { Subscription } from "@/lib/types";
 
@@ -66,7 +66,7 @@ export function SubscriptionChooser({
             const known =
               !!s.composition?.length &&
               s.composition.every((c) => Object.prototype.hasOwnProperty.call(FLAVORS, c.flavor));
-            const title = known ? compositionLabel(s.composition) : s.flavorSummary || s.flavor;
+            const title = known ? compositionName(s.composition) : withoutRange(s.flavorSummary || s.flavor);
             const thumbs = s.composition?.length
               ? s.composition.map((c) => c.flavor)
               : [];

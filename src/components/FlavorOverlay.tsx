@@ -6,11 +6,12 @@ import { Lp2Sheet, SheetDoneMark, SheetTitle } from "@/components/Lp2Sheet";
 import { formatEuro } from "@/lib/format-price";
 import { T, useLang } from "@/lib/i18n";
 import {
-  compositionLabel,
+  compositionName,
   exceedsMaxBoxes,
   type FlavorComposition,
   MAX_BOXES,
   resplitOnBoxChange,
+  shortLabel,
 } from "@/lib/mix";
 import {
   DEFAULT_FLAVOR,
@@ -91,13 +92,13 @@ export function FlavorOverlay({
   // cajas reales, y que para elegir sabores tiene que bajar a 8 o menos, cosa que desde el
   // 1-dic-2026 puede hacer en «Tu plan». `boxCount` (el recortado) no se usa para nada aquí.
   const overMax = exceedsMaxBoxes(subscription);
-  // «12 cajas de Salty Lemon» con un sabor; «12 cajas: 8× Lemon · 4× Watermelon» con mezcla.
+  // «12 cajas de Lemon» con un sabor; «12 cajas: 8× Lemon · 4× Watermelon» con mezcla.
   const planContents = (() => {
     if (!overMax) return null;
     const plan: FlavorComposition[] = currentComposition.length
       ? currentComposition
       : [{ flavor: currentFlavor, boxes: subscription.totalBoxes }];
-    const label = compositionLabel(plan);
+    const label = compositionName(plan);
     return plan.length > 1 ? { en: `: ${label}`, es: `: ${label}` } : { en: ` of ${label}`, es: ` de ${label}` };
   })();
 
@@ -136,7 +137,7 @@ export function FlavorOverlay({
     [...c].sort((a, b) => a.flavor.localeCompare(b.flavor)).map((x) => `${x.flavor}:${x.boxes}`).join("|");
   const hasChange = key(target) !== key(currentComposition.length ? currentComposition : [{ flavor: currentFlavor, boxes: boxCount }]);
   const valid = mode === "mix" ? isMixSavable(draft, boxCount) : true;
-  const resultLabel = compositionLabel(target);
+  const resultLabel = compositionName(target);
 
   const handleConfirm = async () => {
     if (!hasChange || !valid) return;
@@ -500,7 +501,7 @@ export function FlavorOverlay({
                       <span className="flex min-w-0 items-center gap-3">
                         <FlavorThumb flavor={f.key} />
                         <span className="font-display text-[17px] font-semibold uppercase leading-tight">
-                          {f.label}
+                          {shortLabel(f.key)}
                         </span>
                       </span>
                       <span className="flex flex-none items-center gap-2.5">

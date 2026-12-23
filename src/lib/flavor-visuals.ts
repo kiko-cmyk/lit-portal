@@ -9,21 +9,15 @@ import type { FlavorKey } from "@/lib/seal-plans";
  * Lo que necesita el rediseño lp2 (Juan 2026-10-13) para pintar un sabor: su caja
  * recortada y sus colores.
  *
- * Las cajas son los recortes sin fondo de la landing «No es cansancio»
- * (`nw-lp2-caja-*.webp` del tema), recortados al contenido y a 480 px, unos 25 KB
- * cada uno. Van como import estático y NO desde el CDN del tema: allí pesan
- * ~190 KB cada una y dependen de un tema concreto (t/37). El import las deja en
- * /_next/static/media, que sale del origen de Vercel por `assetPrefix` (el App
- * Proxy no sirve /public), y ese origen está en el img-src de la CSP.
- *
- * Raw (2026-10-29) sale de `nw-lp2-caja-raw-560.webp`, la del «Incluye» de la ficha:
- * la caja de Lemon recoloreada al azul de Raw con «SALTY RAW» en el lateral, no una
- * foto propia. A los tamaños del portal (hasta 176 px) no se nota; cuando haya foto
- * de la caja de verdad, se cambia el fichero con el mismo recorte (480 px de ancho).
- *
- * Chocolate (2026-12-23) sale de `lit-caja-logo-chocolate-560.webp` del tema: la foto
- * real de la caja, por la cara del logo (las otras enseñan la del lateral), recortada
- * al contenido y a 480 px como las demás.
+ * Las cajas, desde el 2026-12-23 (Juan: «que salgan con el logo delante»), son las fotos
+ * reales por la cara del logo, las mismas de la web: `lit-caja-logo-<sabor>.webp` del
+ * tema (las de 1100 px; la de Chocolate, de la de 560), recortadas al contenido y a
+ * 480 px, unos 25-30 KB cada una. Antes eran los recortes de la landing «No es
+ * cansancio» (`nw-lp2-caja-*.webp`), por el lateral del QR, y la de Raw era la de Lemon
+ * recoloreada. Van como import estático y NO desde el CDN del tema: allí pesan más y
+ * dependen de un tema concreto. El import las deja en /_next/static/media, que sale del
+ * origen de Vercel por `assetPrefix` (el App Proxy no sirve /public), y ese origen está
+ * en el img-src de la CSP. Para cambiar una: el mismo recorte (480 px de ancho).
  *
  * Colores: `panel` es el degradado de «Tres sabores» suavizado, para que la caja,
  * que ya lleva el color fuerte en el lateral, se recorte contra él. `disc` es el

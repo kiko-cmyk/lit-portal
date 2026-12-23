@@ -26,7 +26,7 @@ import {
   RAW_OFFERABLE_FROM, isFlavorOfferable, offerableFlavorKeys, flavorsNotYetOffered,
   flavorChoices, REGISTRY_BOX_COUNTS, flavorLabel,
 } from "../src/lib/seal-plans";
-import { planTargetLines, ladderTotalCents, MAX_BOXES, compositionLabel, rangePrefix, shortLabel } from "../src/lib/mix";
+import { planTargetLines, ladderTotalCents, MAX_BOXES, compositionLabel, compositionName, shortLabel, withoutRange } from "../src/lib/mix";
 import { compositionFromOrderLines, boxCountFromOrderLines } from "../src/lib/order-lines";
 
 type Pack4Comp = (typeof PACK4_VARIANTS)[number]["composition"];
@@ -264,9 +264,7 @@ for (const f of ALL_FLAVORS) {
   const C: FlavorKey = "salty-chocolate";
   check(FLAVOR_KEYS.length === 5 && FLAVOR_KEYS[4] === C, `Chocolate es el quinto sabor del registro (${FLAVOR_KEYS.join()})`);
   check(FLAVORS[C].label === "Chocolate" && flavorLabel(C) === "Chocolate", "se llama «Chocolate», sin «Salty» (Juan)");
-  check(shortLabel(C) === "Chocolate" && rangePrefix(C) === "", "nombre corto «Chocolate» y sin prefijo de gama");
-  check(rangePrefix("salty-lemon") === "Salty" && rangePrefix("salty-mango") === "Salty",
-    "los demás, y un sabor aún desconocido salty-*, siguen con «Salty» encima");
+  check(shortLabel(C) === "Chocolate", "nombre corto «Chocolate»");
   check(compositionLabel([{ flavor: "salty-lemon", boxes: 2 }, { flavor: C, boxes: 1 }]) === "2× Lemon · 1× Chocolate",
     `mezcla «2× Lemon · 1× Chocolate» (${compositionLabel([{ flavor: "salty-lemon", boxes: 2 }, { flavor: C, boxes: 1 }])})`);
   check(compositionLabel([{ flavor: C, boxes: 3 }]) === "Chocolate", "solo Chocolate: «Chocolate» tal cual");
@@ -304,6 +302,22 @@ for (const f of ALL_FLAVORS) {
     `pedido 2L1W1C + SC30 → 2 Chocolate, 3 sabores (${JSON.stringify(pedido)})`);
   check(boxCountFromOrderLines([{ title: "pack", quantity: 1, variant_id: 68895515050374 }]) === 4,
     "un pack de compra única con Chocolate cuenta 4 cajas, no 1 de Lemon");
+}
+
+// 11) Sin «Salty» en lo que se pinta (Juan, 2026-12-23), sin tocar el DATO: `label` y
+//     `compositionLabel` siguen con «Salty Lemon» (subscriptions.flavor, Klaviyo, bot).
+{
+  const L: FlavorKey = "salty-lemon";
+  check(FLAVORS[L].label === "Salty Lemon" && compositionLabel([{ flavor: L, boxes: 2 }]) === "Salty Lemon",
+    "el dato sigue siendo «Salty Lemon»");
+  check(compositionName([{ flavor: L, boxes: 2 }]) === "Lemon" && compositionName([]) === "Lemon",
+    `se pinta «Lemon» (${compositionName([{ flavor: L, boxes: 2 }])})`);
+  check(compositionName([{ flavor: L, boxes: 2 }, { flavor: "salty-raw", boxes: 1 }]) === "2× Lemon · 1× Raw",
+    "mezcla igual que antes: «2× Lemon · 1× Raw»");
+  check(FLAVOR_KEYS.every((k) => !/salty/i.test(compositionName([{ flavor: k, boxes: 1 }]))),
+    "ningún sabor del registro se pinta con «Salty»");
+  check(withoutRange("2× Salty Lemon + 1× Salty Watermelon") === "2× Lemon + 1× Watermelon" && withoutRange("Chocolate") === "Chocolate",
+    "los textos que llegan hechos del servidor también se pintan sin «Salty»");
 }
 
 console.log(fails === 0 ? "\nTodos OK" : `\n${fails} FALLOS`);

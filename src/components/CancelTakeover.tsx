@@ -9,11 +9,10 @@ import { SheetArrow, SheetClose, SheetDoneMark, SheetTitle } from "@/components/
 import { FlavorThumb } from "@/components/MixBuilder";
 import { formatEuro } from "@/lib/format-price";
 import { frequencyLabel } from "@/lib/frequency-label";
-import { compositionLabel, exceedsMaxBoxes, planBoxFields } from "@/lib/mix";
+import { compositionName, exceedsMaxBoxes, planBoxFields, shortLabel } from "@/lib/mix";
 import { BOX_OPTIONS, longerFrequencies } from "@/lib/plan-options";
 import { portalHref } from "@/lib/portal-link";
 import {
-  ALL_FLAVORS,
   BOX_COUNT_BY_VARIANT,
   DEFAULT_FLAVOR,
   type FlavorKey,
@@ -633,7 +632,7 @@ function Solucion({
 
   // ── No me gusta → probar otro sabor ──
   if (reason === "dont_like") {
-    const altLabel = ALL_FLAVORS.find((f) => f.key === offerFlavor)?.label ?? "";
+    const altLabel = shortLabel(offerFlavor);
     // With 2+ boxes, "keep the one you like AND try the other" retains better than
     // asking someone to swap their whole subscription to a flavor they've never tried.
     const boxes = subscription?.boxCount ?? 1;
@@ -689,7 +688,7 @@ function Solucion({
               <span className="flex min-w-0 items-center gap-3">
                 <FlavorThumb flavor={f.key} />
                 <span className="font-display text-[17px] font-semibold uppercase leading-tight">
-                  {f.label}
+                  {shortLabel(f.key)}
                 </span>
               </span>
               <RadioMark on={offerFlavor === f.key} />
@@ -721,8 +720,8 @@ function Solucion({
                 <T en="Saving…" es="Guardando…" />
               ) : (
                 <T
-                  en={`Split them: ${compositionLabel(halfAndHalf)}`}
-                  es={`Repártelas: ${compositionLabel(halfAndHalf)}`}
+                  en={`Split them: ${compositionName(halfAndHalf)}`}
+                  es={`Repártelas: ${compositionName(halfAndHalf)}`}
                 />
               )}
             </button>
