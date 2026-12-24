@@ -24,10 +24,12 @@
 import type { Subscription } from "@/lib/types";
 
 /**
- * Interruptor del aviso, en el portal y en el email a la vez. El aviso promete la botella en «tu próximo
- * envío» y no mira el stock: si no llegan las botellas (aviso de Kiko), se pone a false y se despliega.
+ * Interruptor del aviso, en el portal y en el email a la vez. APAGADO el 24-dic-2026 (Juan: «el portal, que
+ * no ofrezca la botella ya»): la oferta terminó también en la web y las botellas que quedan son para las
+ * renovaciones de antes del 2-dic, que la tienen prometida y no dependen de este aviso. El aviso no mira el
+ * stock: antes de volver a ponerlo a true, comprobar que hay botellas.
  */
-export const BOTTLE_UPSELL_ON = true;
+export const BOTTLE_UPSELL_ON: boolean = false;
 
 /** 2-dic-2026 00:00 en Madrid: el corte de la regla, igual que los descuentos de la botella. */
 export const BOTTLE_UPSELL_FROM = "2026-12-01T23:00:00Z";

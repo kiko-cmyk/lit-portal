@@ -3,6 +3,9 @@
  *
  *   npx tsx scripts/test-bottle-upsell.ts
  *
+ * APAGADO desde el 24-dic-2026: con BOTTLE_UPSELL_ON a false nadie ve el aviso, ni en el portal ni en el
+ * email. Los casos que darían true comparan con el interruptor, así que valen igual si se vuelve a encender.
+ *
  * La regla de lib/bottle-upsell.ts (solo suscripciones nuevas de 1 caja, sin botella dada ni
  * prometida) y guardas de código de que /api/customer, el Hub y Cuenta la usan.
  */
@@ -43,8 +46,8 @@ check(
 const sub = (boxCount: number, createdAt: string) => ({ boxCount, createdAt });
 check("el corte es el de los descuentos de la botella", BOTTLE_UPSELL_FROM === "2026-12-01T23:00:00Z", BOTTLE_UPSELL_FROM);
 check(
-  "alta justo en el corte (2-dic 00:00 Madrid), 1 caja: aviso",
-  showsBottleUpsell(sub(1, "2026-12-02T00:00:00+01:00"), true) === true,
+  "alta justo en el corte (2-dic 00:00 Madrid), 1 caja: aviso solo con el interruptor encendido",
+  showsBottleUpsell(sub(1, "2026-12-02T00:00:00+01:00"), true) === BOTTLE_UPSELL_ON,
   "las suscripciones desde el corte con 1 caja tienen que verlo",
 );
 check(
@@ -118,8 +121,8 @@ check(
 );
 
 // Vista previa para el equipo: `?botella=1` y cuenta @litsalt.com.
-check("vista previa: equipo con ?botella=1", bottleUpsellPreview("juan@litsalt.com", "?botella=1") === true, "@litsalt.com + botella=1 → true");
-check("vista previa: mayúsculas y espacios", bottleUpsellPreview(" Juan@LitSalt.com ", "?action=plan&botella=1") === true, "se compara sin mayúsculas");
+check("vista previa: equipo con ?botella=1, solo encendido", bottleUpsellPreview("juan@litsalt.com", "?botella=1") === BOTTLE_UPSELL_ON, "@litsalt.com + botella=1 → el interruptor");
+check("vista previa: mayúsculas y espacios", bottleUpsellPreview(" Juan@LitSalt.com ", "?action=plan&botella=1") === BOTTLE_UPSELL_ON, "se compara sin mayúsculas");
 check("vista previa: sin el parámetro, nada", bottleUpsellPreview("juan@litsalt.com", "") === false, "sin botella=1 → false");
 check("vista previa: un cliente con el parámetro, nada", bottleUpsellPreview("cliente@gmail.com", "?botella=1") === false, "fuera del equipo → false");
 check("vista previa: un dominio que solo lo parece, nada", bottleUpsellPreview("x@litsalt.com.evil.io", "?botella=1") === false, "tiene que acabar en @litsalt.com");
@@ -143,7 +146,7 @@ check(
 );
 
 // ── Aviso de 48 h: bottleUpsell por suscripción (1-dic-2026, aviso de Kiko) ───
-check("el interruptor del aviso está encendido", BOTTLE_UPSELL_ON === true, "BOTTLE_UPSELL_ON tiene que estar a true salvo que se apague a propósito");
+check("el interruptor del aviso está apagado (Juan, 24-dic-2026)", BOTTLE_UPSELL_ON === false, "BOTTLE_UPSELL_ON a false: la oferta de la botella terminó; no encender sin OK de Juan y sin stock");
 const bottleSrc = read("src/lib/bottle-upsell.ts");
 check(
   "el interruptor apaga portal y email a la vez",
@@ -190,7 +193,7 @@ async function main() {
     ],
     tagsOf,
   );
-  check("alta nueva de 1 caja sin etiquetas: bloque", r.get("s1") === true, "s1 → true");
+  check("alta nueva de 1 caja sin etiquetas: bloque solo encendido", r.get("s1") === BOTTLE_UPSELL_ON, "s1 → el interruptor");
   check("botella-en-espera: sin bloque (ya la tiene prometida)", r.get("s2") === false, "s2 → false");
   check("botella-dada: sin bloque", r.get("s3") === false, "s3 → false");
   check("suscripción de antes del corte: sin bloque", r.get("s4") === false, "s4 → false");
@@ -199,8 +202,8 @@ async function main() {
   check("si Shopify falla: sin bloque, sin romper", r.get("s7") === false, "s7 → false");
   check(
     "solo se pregunta a Shopify por las que podrían llevarlo",
-    asked.join(",") === "c1,c2,c3,boom",
-    `preguntadas: ${asked.join(",")} (ni la de antes del corte ni la de 2 cajas)`,
+    asked.join(",") === (BOTTLE_UPSELL_ON ? "c1,c2,c3,boom" : ""),
+    `preguntadas: ${asked.join(",")} (ni la de antes del corte ni la de 2 cajas; apagado, ninguna)`,
   );
 }
 
